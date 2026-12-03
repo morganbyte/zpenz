@@ -2,6 +2,8 @@ package io.github.morganbyte.zpenz.eventbus;
 
 import io.github.morganbyte.zpenz.model.event.LedgerEvent;
 import io.github.morganbyte.zpenz.model.event.gateways.EventPublisher;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
@@ -25,13 +27,23 @@ public class RabbitEventPublisher implements EventPublisher {
     private static final long CONFIRM_SECONDS = 5;
 
     private final RabbitTemplate rabbit;
+    private final Counter sent;
+    private final Counter failed;
 
-    public RabbitEventPublisher(RabbitTemplate rabbit) {
+    public RabbitEventPublisher(RabbitTemplate rabbit, MeterRegistry metrics) {
         this.rabbit = rabbit;
+        this.sent = metrics.counter("zpenz.events.sent");
+        this.failed = metrics.counter("zpenz.events.failed");
     }
 
     @Override
     public boolean publish(LedgerEvent event) {
+        boolean received = send(event);
+        (received ? sent : failed).increment();
+        return received;
+    }
+
+    private boolean send(LedgerEvent event) {
         Message message = MessageBuilder.withBody(EventMessage.write(event))
                 .setContentType(MessageProperties.CONTENT_TYPE_JSON)
                 .setMessageId(event.id().toString())

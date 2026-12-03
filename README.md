@@ -29,7 +29,7 @@ No es otra app de gastos. Aquí no existe un campo `saldo` que se edita: el sald
 | Calidad | GitHub Actions + SonarCloud |
 | Contenedores | Docker + Docker Compose |
 | Despliegue | Render (plan gratuito) durante las fases 0 a 9; AWS en plan Free para la demostración final ([ADR-0005](docs/adr/0005-despliegue-gratuito-aws-al-final.md)) |
-| Observabilidad | Actuator + Micrometer + Prometheus + Grafana |
+| Observabilidad | Actuator + Micrometer + Grafana Cloud |
 | Frontend | TypeScript |
 
 ## Estructura del proyecto
@@ -97,6 +97,7 @@ La imagen compila el proyecto por dentro, así que no hace falta correr `./gradl
 | `DB_USERNAME`, `DB_PASSWORD` | Credenciales de la base. |
 | `JWT_SECRET` | Secreto que firma los tokens, de al menos 32 bytes ([ADR-0010](docs/adr/0010-usuarios-jwt-y-propiedad.md)). Sin él la aplicación no arranca. |
 | `RABBITMQ_URL` | Dirección de RabbitMQ, `amqps://...` ([ADR-0011](docs/adr/0011-eventos-outbox-rabbitmq.md)). Sin ella los eventos esperan en la base. |
+| `GRAFANA_OTLP_URL`, `GRAFANA_INSTANCE_ID`, `GRAFANA_TOKEN` | Envío de métricas a Grafana Cloud ([ADR-0013](docs/adr/0013-metricas-otlp-grafana-cloud.md)). Si falta alguno, no se envían. |
 | `PORT` | Puerto HTTP (por defecto 8080). |
 | `RENDER_GIT_COMMIT` | Commit que muestra `/actuator/info`. Render la define sola. |
 

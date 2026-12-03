@@ -1,4 +1,7 @@
 dependencies {
+    // Envía las métricas a Grafana Cloud (ADR-0013).
+    implementation 'io.micrometer:micrometer-registry-otlp'
+
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:testcontainers-postgresql'
     testImplementation 'org.testcontainers:testcontainers-rabbitmq'

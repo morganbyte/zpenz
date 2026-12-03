@@ -7,6 +7,7 @@ import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.user.Email;
 import io.github.morganbyte.zpenz.model.user.User;
 import io.github.morganbyte.zpenz.model.user.UserId;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,7 +54,7 @@ class EventStoreTest {
         Flyway.configure().dataSource(dataSource).load().migrate();
         jdbc = JdbcClient.create(dataSource);
         transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
-        outbox = new PostgresEventOutbox(jdbc, SIGNALS::incrementAndGet);
+        outbox = new PostgresEventOutbox(jdbc, SIGNALS::incrementAndGet, new SimpleMeterRegistry());
         pending = new PostgresPendingEvents(jdbc, transaction);
         activity = new PostgresActivityRepository(jdbc);
         new PostgresUserRepository(jdbc).add(new User(new UserId(ANA.value()), new Email("ana@example.com")), "hash");

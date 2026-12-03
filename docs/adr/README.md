@@ -22,3 +22,4 @@ Reglas:
 | [0010](0010-usuarios-jwt-y-propiedad.md) | Usuarios con JWT, donde cada persona solo ve y mueve lo suyo | Aceptado |
 | [0011](0011-eventos-outbox-rabbitmq.md) | Eventos con outbox en PostgreSQL y RabbitMQ en CloudAMQP | Aceptado |
 | [0012](0012-calidad-sonarcloud-cobertura.md) | Calidad con SonarQube Cloud y cobertura mínima en el CI | Aceptado |
+| [0013](0013-metricas-otlp-grafana-cloud.md) | Métricas enviadas por OTLP a Grafana Cloud | Aceptado |

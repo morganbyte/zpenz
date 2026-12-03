@@ -41,8 +41,7 @@ management:
   endpoints:
     web:
       exposure:
-        # Solo health e info son públicos. Las métricas (prometheus) se vuelven a exponer,
-        # con protección, en la Fase 8 (observabilidad).
+        # Solo health e info son públicos. Las métricas se envían a Grafana Cloud (ADR-0013).
         include: "health,info"
   endpoint:
     health:
@@ -58,6 +57,11 @@ info:
 # Secreto que firma los access tokens (ADR-0010). Sin JWT_SECRET la aplicación no arranca.
 zpenz:
   jwt-secret: ${JWT_SECRET}
+  # Métricas hacia Grafana Cloud (ADR-0013). Si falta alguno de los tres, no se envía nada.
+  metrics:
+    url: ${GRAFANA_OTLP_URL:}
+    instance-id: ${GRAFANA_INSTANCE_ID:}
+    token: ${GRAFANA_TOKEN:}
 # OpenAPI y Swagger UI (ADR-0009). Solo se documenta /api/**; el orden por claves hace que la
 # especificación generada sea estable y se pueda comparar con docs/api/openapi.yaml.
 springdoc:

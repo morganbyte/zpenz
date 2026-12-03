@@ -1,5 +1,6 @@
 dependencies {
     implementation project(':model')
+    implementation 'io.micrometer:micrometer-core'
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
     // Flyway aplica las migraciones de src/main/resources/db/migration al arrancar (ADR-0007).
     implementation 'org.springframework.boot:spring-boot-starter-flyway'

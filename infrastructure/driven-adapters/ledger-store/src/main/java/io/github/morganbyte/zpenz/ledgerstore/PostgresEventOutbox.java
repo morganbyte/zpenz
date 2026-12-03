@@ -1,8 +1,11 @@
 package io.github.morganbyte.zpenz.ledgerstore;
 
+import io.github.morganbyte.zpenz.model.event.EventType;
 import io.github.morganbyte.zpenz.model.event.LedgerEvent;
 import io.github.morganbyte.zpenz.model.event.gateways.EventOutbox;
 import io.github.morganbyte.zpenz.model.event.gateways.EventSignal;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -16,10 +19,20 @@ public class PostgresEventOutbox implements EventOutbox {
 
     private final JdbcClient jdbc;
     private final EventSignal signal;
+    private final MeterRegistry metrics;
 
-    public PostgresEventOutbox(JdbcClient jdbc, EventSignal signal) {
+    public PostgresEventOutbox(JdbcClient jdbc, EventSignal signal, MeterRegistry metrics) {
         this.jdbc = jdbc;
         this.signal = signal;
+        this.metrics = metrics;
+        // Desde cero: si no, Grafana no vería el primer incremento.
+        for (EventType type : EventType.values()) {
+            operations(type);
+        }
+    }
+
+    private Counter operations(EventType type) {
+        return metrics.counter("zpenz.ledger.operations", "type", type.key());
     }
 
     @Override
@@ -39,6 +52,7 @@ public class PostgresEventOutbox implements EventOutbox {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
+                operations(event.type()).increment();
                 signal.eventsAdded();
             }
         });
