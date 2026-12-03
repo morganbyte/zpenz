@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.6.0] - 2026-12-03
+
+Cierra la Fase 5: cualquier persona puede registrarse, iniciar sesión y manejar su propio libro. Registro, inicio de sesión y creación de una cuenta verificados en producción.
+
 ### Agregado
 
 - ADR-0010 (aceptado): usuarios con JWT, donde cada persona solo ve y mueve lo suyo.
