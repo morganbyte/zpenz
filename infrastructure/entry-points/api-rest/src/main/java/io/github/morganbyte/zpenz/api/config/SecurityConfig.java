@@ -43,6 +43,7 @@ public class SecurityConfig {
     }
 
     /** Sin cookies no hace falta la protección CSRF: el navegador no envía el token por su cuenta. */
+    @SuppressWarnings("java:S4502")
     private static HttpSecurity stateless(HttpSecurity http) throws Exception {
         return http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
