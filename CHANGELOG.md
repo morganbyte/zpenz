@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.8.0] - 2026-12-03
+
+Cierra la Fase 7: el CI exige cobertura mínima y la regla de calidad de SonarQube Cloud. Verificado en `main` y en producción.
+
 ### Agregado
 
 - ADR-0012 (aceptado): calidad con SonarQube Cloud y cobertura mínima en el CI.

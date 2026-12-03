@@ -4,7 +4,7 @@ Plataforma de finanzas personales construida por dentro como un **core bancario*
 
 No es otra app de gastos. Aquí no existe un campo `saldo` que se edita: el saldo se **calcula a partir de asientos contables de doble partida**, nada se borra (se reversa) y dos operaciones simultáneas no se pisan.
 
-> **Estado:** Fase 6 terminada (v0.7.0): eventos con outbox y RabbitMQ, y la actividad de cada persona. API y Swagger UI en https://zpenz.onrender.com/swagger-ui.html. Siguiente: Fase 7, SonarCloud y cobertura.
+> **Estado:** Fase 7 terminada (v0.8.0): cobertura mínima y regla de calidad de SonarQube Cloud en el CI. API y Swagger UI en https://zpenz.onrender.com/swagger-ui.html. Siguiente: Fase 8, observabilidad.
 
 ## Principios
 
@@ -165,8 +165,8 @@ La aplicación corre en el plan gratuito de Render ([ADR-0005](docs/adr/0005-des
 | 4 | API REST + OpenAPI | Swagger accesible | ✅ Hecho |
 | 5 | Registro e inicio de sesión con JWT | Cualquier persona puede crear cuenta | ✅ Hecho |
 | 6 | Eventos con outbox + RabbitMQ | Broker en la nube | ✅ Hecho |
-| 7 | SonarCloud y cobertura | Quality gate en verde | 🚧 Siguiente |
-| 8 | Observabilidad | Panel de Grafana con métricas reales | ⏳ |
+| 7 | SonarCloud y cobertura | Quality gate en verde | ✅ Hecho |
+| 8 | Observabilidad | Panel de Grafana con métricas reales | 🚧 Siguiente |
 | 9 | Frontend en TypeScript | Desplegado y conectado a la API | ⏳ |
 | 10 | Demostración en AWS (plan Free, sin costo) | La aplicación completa corre en AWS, se documenta y se desmonta | ⏳ |
 
