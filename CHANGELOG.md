@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.7.0] - 2026-12-03
+
+Cierra la Fase 6: lo que pasa en el libro se anuncia por RabbitMQ y llega a la actividad de cada persona. Verificado en producción con CloudAMQP.
+
 ### Agregado
 
 - ADR-0011 (aceptado): eventos con outbox en PostgreSQL y RabbitMQ en CloudAMQP.
