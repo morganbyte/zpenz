@@ -24,3 +24,51 @@ subprojects {
     ext['jackson-bom.version'] = "3.3.0"
 }
 
+
+// Calidad (ADR-0012). Cuenta la cobertura de todos los módulos juntos: las pruebas de
+// app-service también recorren el código de los demás.
+def mergedReport = layout.buildDirectory.file('reports/jacoco/jacocoMergedReport/jacocoMergedReport.xml')
+
+tasks.register('coverageCheck', JacocoCoverageVerification) {
+    group = 'verification'
+    description = 'Exige la cobertura mínima de todo el proyecto.'
+    dependsOn 'jacocoMergedReport'
+    def merged = tasks.named('jacocoMergedReport', JacocoReport)
+    executionData.from(merged.map { it.executionData })
+    sourceDirectories.from(merged.map { it.sourceDirectories })
+    classDirectories.from(merged.map { it.classDirectories })
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                minimum = (findProperty('minLineCoverage') ?: '0.90') as BigDecimal
+            }
+            limit {
+                counter = 'BRANCH'
+                minimum = (findProperty('minBranchCoverage') ?: '0.80') as BigDecimal
+            }
+        }
+    }
+}
+
+tasks.named('sonar') {
+    dependsOn 'jacocoMergedReport'
+}
+
+sonar {
+    properties {
+        property 'sonar.organization', 'morganbyte'
+        property 'sonar.projectKey', 'morganbyte_zpenz'
+        property 'sonar.host.url', 'https://sonarcloud.io'
+        // Espera el resultado: si la regla de calidad falla, el CI falla.
+        property 'sonar.qualitygate.wait', 'true'
+    }
+}
+
+subprojects {
+    sonar {
+        properties {
+            property 'sonar.coverage.jacoco.xmlReportPaths', mergedReport.get().asFile.path
+        }
+    }
+}

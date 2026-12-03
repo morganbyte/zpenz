@@ -19,6 +19,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Sonar usa el historial para saber qué código es nuevo (ADR-0012).
+          fetch-depth: 0
 
       - uses: actions/setup-java@v6
         with:
@@ -29,7 +32,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Compilar, probar y generar cobertura
-        run: ./gradlew build
+        run: ./gradlew build coverageCheck
+
+      # Los PR de otros repositorios no reciben el secreto: solo corren las pruebas.
+      - name: Analizar con SonarQube Cloud
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: ./gradlew sonar
 
       - name: Publicar reportes de pruebas y cobertura
         if: always()

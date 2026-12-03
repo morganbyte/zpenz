@@ -60,7 +60,8 @@ No hace falta instalar Gradle: el proyecto trae el wrapper (`./gradlew`).
 ## Cómo compilar y probar
 
 ```bash
-./gradlew build      # compila, corre pruebas y genera reporte de cobertura
+./gradlew build          # compila, corre pruebas y genera reporte de cobertura
+./gradlew coverageCheck  # exige la cobertura mínima de todo el proyecto
 ```
 
 El reporte de cobertura de JaCoCo queda en `build/reports/`. Las pruebas de persistencia levantan PostgreSQL con Testcontainers, así que Docker debe estar corriendo.
