@@ -12,6 +12,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - El CI exige 90 % de líneas y 80 % de ramas probadas en todo el proyecto.
 - El CI envía el código a SonarQube Cloud y falla si no cumple su regla de calidad.
 
+### Seguridad
+
+- Las acciones de terceros del CI usan una versión fija por commit.
+- El aviso de Sonar sobre CSRF (`java:S4502`) se silencia con su motivo: la API no usa cookies.
+
 ## [0.7.0] - 2026-12-03
 
 Cierra la Fase 6: lo que pasa en el libro se anuncia por RabbitMQ y llega a la actividad de cada persona. Verificado en producción con CloudAMQP.
