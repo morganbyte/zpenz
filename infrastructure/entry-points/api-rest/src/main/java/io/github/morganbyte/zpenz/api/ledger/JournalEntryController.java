@@ -6,6 +6,7 @@ import io.github.morganbyte.zpenz.model.ledger.EntryLine;
 import io.github.morganbyte.zpenz.model.ledger.IdempotencyKey;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntry;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntryId;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.Side;
 import io.github.morganbyte.zpenz.model.money.Money;
 import io.github.morganbyte.zpenz.usecase.ledger.GetJournalEntryUseCase;
@@ -100,8 +101,8 @@ public class JournalEntryController {
     public ResponseEntity<EntryResponse> post(
             @Parameter(description = ApiV1.KEY_DESCRIPTION, required = true)
             @RequestHeader(ApiV1.IDEMPOTENCY_KEY) @Pattern(regexp = ApiV1.KEY_PATTERN, message = ApiV1.KEY_MESSAGE) String key,
-            @Valid @RequestBody PostEntryRequest request) {
-        Idempotent<JournalEntry> result = postEntry.post(new IdempotencyKey(key), request.date(), request.description(),
+            @Valid @RequestBody PostEntryRequest request, OwnerId owner) {
+        Idempotent<JournalEntry> result = postEntry.post(owner, new IdempotencyKey(key), request.date(), request.description(),
                 request.lines().stream().map(LineRequest::toLine).toList());
         return created(result);
     }
@@ -111,8 +112,8 @@ public class JournalEntryController {
     @ApiResponse(responseCode = "200", description = "El asiento.")
     @ApiResponse(responseCode = "404", description = "`entry-not-found`.",
             content = @Content(mediaType = ApiV1.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
-    public EntryResponse get(@PathVariable("id") UUID id) {
-        return EntryResponse.of(getEntry.get(new JournalEntryId(id)));
+    public EntryResponse get(@PathVariable("id") UUID id, OwnerId owner) {
+        return EntryResponse.of(getEntry.get(owner, new JournalEntryId(id)));
     }
 
     @PostMapping("/{id}/reversal")
@@ -136,8 +137,8 @@ public class JournalEntryController {
             @PathVariable("id") UUID id,
             @Parameter(description = ApiV1.KEY_DESCRIPTION, required = true)
             @RequestHeader(ApiV1.IDEMPOTENCY_KEY) @Pattern(regexp = ApiV1.KEY_PATTERN, message = ApiV1.KEY_MESSAGE) String key,
-            @Valid @RequestBody ReverseRequest request) {
-        return created(reverseEntry.reverse(new IdempotencyKey(key), new JournalEntryId(id), request.date(), request.description()));
+            @Valid @RequestBody ReverseRequest request, OwnerId owner) {
+        return created(reverseEntry.reverse(owner, new IdempotencyKey(key), new JournalEntryId(id), request.date(), request.description()));
     }
 
     private static ResponseEntity<EntryResponse> created(Idempotent<JournalEntry> result) {

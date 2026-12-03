@@ -34,9 +34,9 @@ management:
 info:
   app:
     commit: ${RENDER_GIT_COMMIT:desconocido}
-# Token compartido de la API hasta la Fase 5 (ADR-0008). Sin API_TOKEN la aplicación no arranca.
+# Secreto que firma los access tokens (ADR-0010). Sin JWT_SECRET la aplicación no arranca.
 zpenz:
-  api-token: ${API_TOKEN}
+  jwt-secret: ${JWT_SECRET}
 # OpenAPI y Swagger UI (ADR-0009). Solo se documenta /api/**; el orden por claves hace que la
 # especificación generada sea estable y se pueda comparar con docs/api/openapi.yaml.
 springdoc:

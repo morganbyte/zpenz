@@ -6,6 +6,7 @@ import io.github.morganbyte.zpenz.model.ledger.AccountType;
 import io.github.morganbyte.zpenz.model.ledger.IdempotencyKey;
 import io.github.morganbyte.zpenz.model.ledger.IdempotencyKeyReusedException;
 import io.github.morganbyte.zpenz.model.ledger.IdempotentOperation;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.gateways.AccountRepository;
 import io.github.morganbyte.zpenz.model.ledger.gateways.IdempotencyKeyRepository;
 import io.github.morganbyte.zpenz.model.ledger.gateways.Transactions;
@@ -23,9 +24,9 @@ public class CreateAccountUseCase {
         this.idempotent = new IdempotentRunner(keys, transactions);
     }
 
-    public Account create(String name, AccountType type) {
+    public Account create(OwnerId owner, String name, AccountType type) {
         Account account = new Account(AccountId.random(), name, type);
-        accounts.add(account);
+        accounts.add(owner, account);
         return account;
     }
 
@@ -34,14 +35,14 @@ public class CreateAccountUseCase {
      *
      * @throws IdempotencyKeyReusedException si la clave ya se usó para otra petición
      */
-    public Idempotent<Account> create(IdempotencyKey key, String name, AccountType type) {
+    public Idempotent<Account> create(OwnerId owner, IdempotencyKey key, String name, AccountType type) {
         Account account = new Account(AccountId.random(), name, type);
-        return idempotent.run(key, IdempotentOperation.ACCOUNT, account.id().value(),
+        return idempotent.run(owner, key, IdempotentOperation.ACCOUNT, account.id().value(),
                 () -> {
-                    accounts.add(account);
+                    accounts.add(owner, account);
                     return account;
                 },
-                id -> accounts.findById(new AccountId(id)).orElseThrow(() -> IdempotentRunner.dangling(key, id)),
+                id -> accounts.findById(owner, new AccountId(id)).orElseThrow(() -> IdempotentRunner.dangling(key, id)),
                 stored -> stored.name().equals(account.name()) && stored.type() == account.type());
     }
 }

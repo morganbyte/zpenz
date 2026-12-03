@@ -3,6 +3,7 @@ package io.github.morganbyte.zpenz.usecase.ledger;
 import io.github.morganbyte.zpenz.model.ledger.Account;
 import io.github.morganbyte.zpenz.model.ledger.AccountId;
 import io.github.morganbyte.zpenz.model.ledger.AccountNotFoundException;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.gateways.AccountRepository;
 import io.github.morganbyte.zpenz.model.ledger.gateways.JournalEntryRepository;
 import io.github.morganbyte.zpenz.model.money.Money;
@@ -21,8 +22,8 @@ public class GetBalanceUseCase {
     }
 
     /** @throws AccountNotFoundException si la cuenta no existe */
-    public Money balanceOf(AccountId id) {
-        Account account = accounts.findById(id).orElseThrow(() -> new AccountNotFoundException(id));
-        return account.balance(entries.totalsFor(id));
+    public Money balanceOf(OwnerId owner, AccountId id) {
+        Account account = accounts.findById(owner, id).orElseThrow(() -> new AccountNotFoundException(id));
+        return account.balance(entries.totalsFor(owner, id));
     }
 }

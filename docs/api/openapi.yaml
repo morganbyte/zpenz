@@ -4,9 +4,9 @@ info:
     Finanzas personales con un libro contable de doble partida. El saldo no se edita: se calcula desde asientos que nunca se borran.
 
     - Los montos son texto con hasta dos decimales, en pesos colombianos: `"70000.50"`.
-    - Todo `POST` exige `Idempotency-Key`.
+    - Todo `POST` exige `Idempotency-Key`, menos los de `/api/v1/auth`.
     - Los errores siguen *Problem Details* (RFC 9457) con un campo `code` estable.
-    - Hasta la Fase 5 la API exige un token compartido (botón *Authorize*).
+    - Cada persona solo ve y mueve lo suyo. Regístrese, inicie sesión y use el `accessToken` en *Authorize*.
   license:
     name: Código en GitHub
     url: https://github.com/morganbyte/zpenz
@@ -25,6 +25,8 @@ tags:
 - description: "Asientos de doble partida. No se editan ni se borran: un error se\
     \ corrige con un reverso."
   name: Asientos
+- description: Registro e inicio de sesión. No exigen token ni `Idempotency-Key`.
+  name: Usuarios
 paths:
   /api/v1/accounts:
     get:
@@ -171,6 +173,139 @@ paths:
       summary: Ver los asientos de una cuenta
       tags:
       - Cuentas
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tokens"
+          description: Los tokens de la sesión.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: '`validation-failed` o `invalid-request`.'
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: '`invalid-credentials`.'
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: '`too-many-attempts`.'
+      security: []
+      summary: Iniciar sesión
+      tags:
+      - Usuarios
+  /api/v1/auth/logout:
+    post:
+      description: El access token sigue sirviendo hasta que venza.
+      operationId: logout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+        required: true
+      responses:
+        "204":
+          description: Sesión cerrada.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: '`validation-failed` o `invalid-request`.'
+      security: []
+      summary: Cerrar la sesión
+      tags:
+      - Usuarios
+  /api/v1/auth/refresh:
+    post:
+      description: "Usar dos veces el mismo refresh token cierra la sesión: pudo ser\
+        \ robado."
+      operationId: refresh
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tokens"
+          description: Tokens nuevos.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: '`validation-failed` o `invalid-request`.'
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: '`invalid-session`.'
+      security: []
+      summary: Renovar la sesión
+      tags:
+      - Usuarios
+  /api/v1/auth/register:
+    post:
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: Usuario creado.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: '`validation-failed` o `invalid-request`.'
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: '`email-already-registered`.'
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: '`too-many-attempts`.'
+      security: []
+      summary: Registrarse
+      tags:
+      - Usuarios
   /api/v1/journal-entries:
     post:
       description: "Dos o más líneas, con al menos un débito y un crédito, cuyos dé\
@@ -516,6 +651,21 @@ components:
           - string
           - "null"
           description: "Cursor de la página siguiente, o null si no hay más."
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          example: ana@example.com
+          maxLength: 254
+          minLength: 0
+        password:
+          type: string
+          maxLength: 72
+          minLength: 0
+      required:
+      - email
+      - password
     PostJournalEntryRequest:
       type: object
       properties:
@@ -555,6 +705,30 @@ components:
         type:
           type: string
           format: uri
+    RefreshRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          maxLength: 100
+          minLength: 0
+      required:
+      - refreshToken
+    RegisterRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          example: ana@example.com
+          maxLength: 254
+          minLength: 0
+        password:
+          type: string
+          maxLength: 72
+          minLength: 12
+      required:
+      - email
+      - password
     ReverseJournalEntryRequest:
       type: object
       properties:
@@ -569,6 +743,19 @@ components:
       required:
       - date
       - description
+    Tokens:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        expiresIn:
+          type: integer
+          format: int64
+          description: Segundos que dura el access token.
+          example: 900
+        refreshToken:
+          type: string
+          description: Sirve una sola vez. Cada renovación entrega otro.
     Transfer:
       type: object
       properties:
@@ -618,9 +805,17 @@ components:
       - description
       - from
       - to
+    User:
+      type: object
+      properties:
+        email:
+          type: string
+        id:
+          type: string
+          format: uuid
   securitySchemes:
     token:
-      description: El valor de `API_TOKEN` (ADR-0008). Se reemplaza por JWT en la
-        Fase 5.
+      bearerFormat: JWT
+      description: El `accessToken` que entrega `/api/v1/auth/login` (ADR-0010).
       scheme: bearer
       type: http

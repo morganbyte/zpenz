@@ -9,6 +9,7 @@ import io.github.morganbyte.zpenz.model.ledger.IdempotencyKey;
 import io.github.morganbyte.zpenz.model.ledger.IdempotentOperation;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntry;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntryId;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.Side;
 import io.github.morganbyte.zpenz.model.ledger.SideTotals;
 import io.github.morganbyte.zpenz.model.ledger.gateways.AccountRepository;
@@ -37,15 +38,20 @@ class InMemoryLedger implements AccountRepository, JournalEntryRepository, Idemp
 
     final Map<AccountId, Account> accounts = new LinkedHashMap<>();
     final Map<JournalEntryId, JournalEntry> entries = new LinkedHashMap<>();
-    final Map<IdempotencyKey, Claim> keys = new LinkedHashMap<>();
+    final Map<AccountId, OwnerId> accountOwners = new LinkedHashMap<>();
+    final Map<JournalEntryId, OwnerId> entryOwners = new LinkedHashMap<>();
+    final Map<OwnedKey, Claim> keys = new LinkedHashMap<>();
     int transactionsStarted;
+
+    record OwnedKey(OwnerId owner, IdempotencyKey key) {
+    }
 
     @Override
     public <T> T inTransaction(Supplier<T> work) {
         transactionsStarted++;
         Map<AccountId, Account> accountsBefore = new LinkedHashMap<>(accounts);
         Map<JournalEntryId, JournalEntry> entriesBefore = new LinkedHashMap<>(entries);
-        Map<IdempotencyKey, Claim> keysBefore = new LinkedHashMap<>(keys);
+        Map<OwnedKey, Claim> keysBefore = new LinkedHashMap<>(keys);
         try {
             return work.get();
         } catch (RuntimeException e) {
@@ -60,19 +66,20 @@ class InMemoryLedger implements AccountRepository, JournalEntryRepository, Idemp
     }
 
     @Override
-    public Optional<Claim> claim(IdempotencyKey key, IdempotentOperation operation, UUID resourceId) {
-        return Optional.ofNullable(keys.putIfAbsent(key, new Claim(operation, resourceId)));
+    public Optional<Claim> claim(OwnerId owner, IdempotencyKey key, IdempotentOperation operation, UUID resourceId) {
+        return Optional.ofNullable(keys.putIfAbsent(new OwnedKey(owner, key), new Claim(operation, resourceId)));
     }
 
     @Override
-    public List<Account> findAll() {
-        return List.copyOf(accounts.values());
+    public List<Account> findAll(OwnerId owner) {
+        return accounts.values().stream().filter(a -> owner.equals(accountOwners.get(a.id()))).toList();
     }
 
     /** El cursor es la posición en la lista ordenada: basta para probar los casos de uso. */
     @Override
-    public EntryPage entriesOf(AccountId accountId, String after, int limit) {
+    public EntryPage entriesOf(OwnerId owner, AccountId accountId, String after, int limit) {
         List<JournalEntry> all = new ArrayList<>(entries.values().stream()
+                .filter(e -> owner.equals(entryOwners.get(e.id())))
                 .filter(e -> e.lines().stream().anyMatch(l -> l.accountId().equals(accountId)))
                 .toList());
         java.util.Collections.reverse(all);
@@ -83,49 +90,51 @@ class InMemoryLedger implements AccountRepository, JournalEntryRepository, Idemp
     }
 
     @Override
-    public Optional<Account> lockById(AccountId id) {
-        return findById(id);
+    public Optional<Account> lockById(OwnerId owner, AccountId id) {
+        return findById(owner, id);
     }
 
     @Override
-    public void add(Account account) {
+    public void add(OwnerId owner, Account account) {
+        accountOwners.put(account.id(), owner);
         if (accounts.putIfAbsent(account.id(), account) != null) {
             throw new IllegalStateException("Cuenta duplicada");
         }
     }
 
     @Override
-    public Optional<Account> findById(AccountId id) {
-        return Optional.ofNullable(accounts.get(id));
+    public Optional<Account> findById(OwnerId owner, AccountId id) {
+        return Optional.ofNullable(accounts.get(id)).filter(a -> owner.equals(accountOwners.get(id)));
     }
 
     @Override
-    public Set<AccountId> findMissing(Collection<AccountId> ids) {
-        return ids.stream().filter(id -> !accounts.containsKey(id)).collect(Collectors.toSet());
+    public Set<AccountId> findMissing(OwnerId owner, Collection<AccountId> ids) {
+        return ids.stream().filter(id -> findById(owner, id).isEmpty()).collect(Collectors.toSet());
     }
 
     @Override
-    public void add(JournalEntry entry) {
-        entry.reversalOf().filter(this::isReversed).ifPresent(original -> {
+    public void add(OwnerId owner, JournalEntry entry) {
+        entry.reversalOf().filter(id -> isReversed(owner, id)).ifPresent(original -> {
             throw new EntryAlreadyReversedException(original);
         });
+        entryOwners.put(entry.id(), owner);
         if (entries.putIfAbsent(entry.id(), entry) != null) {
             throw new IllegalStateException("Asiento duplicado");
         }
     }
 
     @Override
-    public Optional<JournalEntry> findById(JournalEntryId id) {
-        return Optional.ofNullable(entries.get(id));
+    public Optional<JournalEntry> findById(OwnerId owner, JournalEntryId id) {
+        return Optional.ofNullable(entries.get(id)).filter(e -> owner.equals(entryOwners.get(id)));
     }
 
     @Override
-    public boolean isReversed(JournalEntryId id) {
+    public boolean isReversed(OwnerId owner, JournalEntryId id) {
         return entries.values().stream().anyMatch(e -> e.reversalOf().filter(id::equals).isPresent());
     }
 
     @Override
-    public SideTotals totalsFor(AccountId accountId) {
+    public SideTotals totalsFor(OwnerId owner, AccountId accountId) {
         Money debits = Money.ZERO;
         Money credits = Money.ZERO;
         for (JournalEntry entry : entries.values()) {

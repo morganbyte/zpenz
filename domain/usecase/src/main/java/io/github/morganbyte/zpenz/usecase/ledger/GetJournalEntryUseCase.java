@@ -3,6 +3,7 @@ package io.github.morganbyte.zpenz.usecase.ledger;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntry;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntryId;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntryNotFoundException;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.gateways.JournalEntryRepository;
 
 import java.util.Objects;
@@ -17,7 +18,7 @@ public class GetJournalEntryUseCase {
     }
 
     /** @throws JournalEntryNotFoundException si el asiento no existe */
-    public JournalEntry get(JournalEntryId id) {
-        return entries.findById(id).orElseThrow(() -> new JournalEntryNotFoundException(id));
+    public JournalEntry get(OwnerId owner, JournalEntryId id) {
+        return entries.findById(owner, id).orElseThrow(() -> new JournalEntryNotFoundException(id));
     }
 }

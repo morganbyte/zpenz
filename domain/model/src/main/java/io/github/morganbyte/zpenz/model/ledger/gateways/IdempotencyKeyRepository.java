@@ -2,6 +2,7 @@ package io.github.morganbyte.zpenz.model.ledger.gateways;
 
 import io.github.morganbyte.zpenz.model.ledger.IdempotencyKey;
 import io.github.morganbyte.zpenz.model.ledger.IdempotentOperation;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -25,5 +26,5 @@ public interface IdempotencyKeyRepository {
      *
      * @return vacío si la clave quedó reclamada; si ya estaba registrada, lo que produjo
      */
-    Optional<Claim> claim(IdempotencyKey key, IdempotentOperation operation, UUID resourceId);
+    Optional<Claim> claim(OwnerId owner, IdempotencyKey key, IdempotentOperation operation, UUID resourceId);
 }

@@ -6,6 +6,7 @@ import io.github.morganbyte.zpenz.model.ledger.EntryLine;
 import io.github.morganbyte.zpenz.model.ledger.EntryPage;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntry;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntryId;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.Side;
 import io.github.morganbyte.zpenz.model.ledger.SideTotals;
 import io.github.morganbyte.zpenz.model.ledger.gateways.JournalEntryRepository;
@@ -43,9 +44,9 @@ public class PostgresJournalEntryRepository implements JournalEntryRepository {
     }
 
     @Override
-    public void add(JournalEntry entry) {
+    public void add(OwnerId owner, JournalEntry entry) {
         try {
-            transaction.executeWithoutResult(status -> insert(entry));
+            transaction.executeWithoutResult(status -> insert(owner, entry));
         } catch (DuplicateKeyException e) {
             if (entry.reversalOf().isPresent() && violates(e, REVERSED_ONCE_CONSTRAINT)) {
                 throw new EntryAlreadyReversedException(entry.reversalOf().get());
@@ -54,11 +55,12 @@ public class PostgresJournalEntryRepository implements JournalEntryRepository {
         }
     }
 
-    private void insert(JournalEntry entry) {
+    private void insert(OwnerId owner, JournalEntry entry) {
         jdbc.sql("""
-                        INSERT INTO journal_entry (id, entry_date, description, reversal_of)
-                        VALUES (:id, :date, :description, :reversalOf)""")
+                        INSERT INTO journal_entry (id, owner_id, entry_date, description, reversal_of)
+                        VALUES (:id, :owner, :date, :description, :reversalOf)""")
                 .param("id", entry.id().value())
+                .param("owner", owner.value())
                 .param("date", entry.date())
                 .param("description", entry.description())
                 .param("reversalOf", entry.reversalOf().map(JournalEntryId::value).orElse(null), Types.OTHER)
@@ -84,13 +86,14 @@ public class PostgresJournalEntryRepository implements JournalEntryRepository {
     }
 
     @Override
-    public Optional<JournalEntry> findById(JournalEntryId id) {
+    public Optional<JournalEntry> findById(OwnerId owner, JournalEntryId id) {
         record Header(LocalDate date, String description, UUID reversalOf) {
         }
         Optional<Header> header = jdbc.sql("""
                         SELECT entry_date, description, reversal_of
                           FROM journal_entry
-                         WHERE id = :id""")
+                         WHERE id = :id AND owner_id = :owner""")
+                .param("owner", owner.value())
                 .param("id", id.value())
                 .query((rs, row) -> new Header(
                         rs.getObject("entry_date", LocalDate.class),
@@ -116,20 +119,23 @@ public class PostgresJournalEntryRepository implements JournalEntryRepository {
     }
 
     @Override
-    public boolean isReversed(JournalEntryId id) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM journal_entry WHERE reversal_of = :id)")
+    public boolean isReversed(OwnerId owner, JournalEntryId id) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM journal_entry WHERE reversal_of = :id AND owner_id = :owner)")
+                .param("owner", owner.value())
                 .param("id", id.value())
                 .query(Boolean.class)
                 .single();
     }
 
     @Override
-    public SideTotals totalsFor(AccountId accountId) {
+    public SideTotals totalsFor(OwnerId owner, AccountId accountId) {
         return jdbc.sql("""
                         SELECT coalesce(sum(amount) FILTER (WHERE side = 'DEBIT'), 0)  AS debits,
                                coalesce(sum(amount) FILTER (WHERE side = 'CREDIT'), 0) AS credits
                           FROM entry_line
-                         WHERE account_id = :accountId""")
+                         WHERE account_id = :accountId
+                           AND EXISTS (SELECT 1 FROM account a WHERE a.id = :accountId AND a.owner_id = :owner)""")
+                .param("owner", owner.value())
                 .param("accountId", accountId.value())
                 .query((rs, row) -> new SideTotals(
                         Money.of(rs.getBigDecimal("debits")),
@@ -166,19 +172,21 @@ public class PostgresJournalEntryRepository implements JournalEntryRepository {
      * {@code (fecha, registro, id) < (...)} sigue el índice {@code journal_entry_newest_first_idx}.
      */
     @Override
-    public EntryPage entriesOf(AccountId accountId, String after, int limit) {
+    public EntryPage entriesOf(OwnerId owner, AccountId accountId, String after, int limit) {
         EntryPage.checkLimit(limit);
         Position from = after == null ? null : Position.decode(after);
         List<Row> rows = jdbc.sql("""
                         SELECT je.id, je.entry_date, je.recorded_at, je.description, je.reversal_of
                           FROM journal_entry je
-                         WHERE EXISTS (SELECT 1 FROM entry_line l
+                         WHERE je.owner_id = :owner
+                           AND EXISTS (SELECT 1 FROM entry_line l
                                         WHERE l.journal_entry_id = je.id AND l.account_id = :accountId)
                            AND (CAST(:hasCursor AS BOOLEAN) = FALSE
                                 OR (je.entry_date, je.recorded_at, je.id)
                                    < (CAST(:date AS DATE), CAST(:recordedAt AS TIMESTAMPTZ), CAST(:id AS UUID)))
                          ORDER BY je.entry_date DESC, je.recorded_at DESC, je.id DESC
                          LIMIT :limit""")
+                .param("owner", owner.value())
                 .param("accountId", accountId.value())
                 .param("hasCursor", from != null)
                 .param("date", from == null ? null : from.date(), Types.DATE)

@@ -8,6 +8,7 @@ import io.github.morganbyte.zpenz.model.ledger.IdempotentOperation;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntry;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntryId;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntryNotFoundException;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.gateways.IdempotencyKeyRepository;
 import io.github.morganbyte.zpenz.model.ledger.gateways.JournalEntryRepository;
 import io.github.morganbyte.zpenz.model.ledger.gateways.Transactions;
@@ -32,8 +33,8 @@ public class ReverseJournalEntryUseCase {
      * @throws EntryAlreadyReversedException si el asiento ya tiene un reverso
      * @throws EntryIsReversalException si el asiento ya es un reverso
      */
-    public JournalEntry reverse(JournalEntryId id, LocalDate date, String description) {
-        return record(id, JournalEntryId.random(), date, description);
+    public JournalEntry reverse(OwnerId owner, JournalEntryId id, LocalDate date, String description) {
+        return record(owner, id, JournalEntryId.random(), date, description);
     }
 
     /**
@@ -45,26 +46,26 @@ public class ReverseJournalEntryUseCase {
      * @throws EntryIsReversalException si el asiento ya es un reverso
      * @throws IdempotencyKeyReusedException si la clave ya se usó para otra petición
      */
-    public Idempotent<JournalEntry> reverse(IdempotencyKey key, JournalEntryId id, LocalDate date, String description) {
+    public Idempotent<JournalEntry> reverse(OwnerId owner, IdempotencyKey key, JournalEntryId id, LocalDate date, String description) {
         Objects.requireNonNull(id, "El asiento a reversar es obligatorio");
         JournalEntryId reversalId = JournalEntryId.random();
-        return idempotent.run(key, IdempotentOperation.REVERSAL, reversalId.value(),
-                () -> record(id, reversalId, date, description),
-                stored -> entries.findById(new JournalEntryId(stored))
+        return idempotent.run(owner, key, IdempotentOperation.REVERSAL, reversalId.value(),
+                () -> record(owner, id, reversalId, date, description),
+                stored -> entries.findById(owner, new JournalEntryId(stored))
                         .orElseThrow(() -> IdempotentRunner.dangling(key, stored)),
                 stored -> stored.reversalOf().filter(id::equals).isPresent()
                         && stored.date().equals(date)
                         && description != null && stored.description().equals(description.strip()));
     }
 
-    private JournalEntry record(JournalEntryId id, JournalEntryId reversalId, LocalDate date, String description) {
-        JournalEntry original = entries.findById(id).orElseThrow(() -> new JournalEntryNotFoundException(id));
-        if (entries.isReversed(id)) {
+    private JournalEntry record(OwnerId owner, JournalEntryId id, JournalEntryId reversalId, LocalDate date, String description) {
+        JournalEntry original = entries.findById(owner, id).orElseThrow(() -> new JournalEntryNotFoundException(id));
+        if (entries.isReversed(owner, id)) {
             throw new EntryAlreadyReversedException(id);
         }
         JournalEntry reversal = original.reverse(reversalId, date, description);
         // Si otro reverso entra entre la consulta y este registro, la base lo rechaza (ADR-0007).
-        entries.add(reversal);
+        entries.add(owner, reversal);
         return reversal;
     }
 }

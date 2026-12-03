@@ -7,11 +7,15 @@ import io.github.morganbyte.zpenz.model.ledger.EntryAlreadyReversedException;
 import io.github.morganbyte.zpenz.model.ledger.EntryPage;
 import io.github.morganbyte.zpenz.model.ledger.IdempotencyKey;
 import io.github.morganbyte.zpenz.model.ledger.IdempotentOperation;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.gateways.IdempotencyKeyRepository.Claim;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntry;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntryId;
 import io.github.morganbyte.zpenz.model.ledger.SideTotals;
 import io.github.morganbyte.zpenz.model.money.Money;
+import io.github.morganbyte.zpenz.model.user.Email;
+import io.github.morganbyte.zpenz.model.user.User;
+import io.github.morganbyte.zpenz.model.user.UserId;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
@@ -55,6 +59,7 @@ class LedgerStoreTest {
     private static PostgresIdempotencyKeyRepository keys;
     private static SpringTransactions transactions;
 
+    private static final OwnerId OWNER = OwnerId.random();
     private static final LocalDate DATE = LocalDate.of(2026, 11, 28);
 
     @BeforeAll
@@ -68,18 +73,19 @@ class LedgerStoreTest {
         entries = new PostgresJournalEntryRepository(jdbc, transaction);
         keys = new PostgresIdempotencyKeyRepository(jdbc);
         transactions = new SpringTransactions(transaction);
+        new PostgresUserRepository(jdbc).add(new User(new UserId(OWNER.value()), new Email("ana@example.com")), "hash");
     }
 
     private static Account newAccount(String name, AccountType type) {
         Account account = new Account(AccountId.random(), name, type);
-        accounts.add(account);
+        accounts.add(OWNER, account);
         return account;
     }
 
     private static JournalEntry newEntry(Account debited, Account credited, String amount) {
         JournalEntry entry = JournalEntry.post(JournalEntryId.random(), DATE, "Mercado",
                 List.of(debit(debited.id(), Money.of(amount)), credit(credited.id(), Money.of(amount))));
-        entries.add(entry);
+        entries.add(OWNER, entry);
         return entry;
     }
 
@@ -90,8 +96,8 @@ class LedgerStoreTest {
         void storesAndReadsAnAccount() {
             Account account = newAccount("Cuenta de ahorros", AccountType.ASSET);
 
-            assertThat(accounts.findById(account.id())).contains(account);
-            assertThat(accounts.findById(AccountId.random())).isEmpty();
+            assertThat(accounts.findById(OWNER, account.id())).contains(account);
+            assertThat(accounts.findById(OWNER, AccountId.random())).isEmpty();
         }
 
         @Test
@@ -99,8 +105,8 @@ class LedgerStoreTest {
             Account existing = newAccount("Efectivo", AccountType.ASSET);
             AccountId missing = AccountId.random();
 
-            assertThat(accounts.findMissing(List.of(existing.id(), missing, existing.id()))).containsExactly(missing);
-            assertThat(accounts.findMissing(List.of())).isEmpty();
+            assertThat(accounts.findMissing(OWNER, List.of(existing.id(), missing, existing.id()))).containsExactly(missing);
+            assertThat(accounts.findMissing(OWNER, List.of())).isEmpty();
         }
     }
 
@@ -117,14 +123,14 @@ class LedgerStoreTest {
                             credit(savings.id(), Money.of("100000.50")),
                             credit(card.id(), Money.of("199999.50"))));
 
-            entries.add(entry);
-            JournalEntry read = entries.findById(entry.id()).orElseThrow();
+            entries.add(OWNER, entry);
+            JournalEntry read = entries.findById(OWNER, entry.id()).orElseThrow();
 
             assertThat(read.date()).isEqualTo(DATE);
             assertThat(read.description()).isEqualTo("Mercado dividido");
             assertThat(read.lines()).isEqualTo(entry.lines());
             assertThat(read.reversalOf()).isEmpty();
-            assertThat(entries.findById(JournalEntryId.random())).isEmpty();
+            assertThat(entries.findById(OWNER, JournalEntryId.random())).isEmpty();
         }
 
         @Test
@@ -136,11 +142,11 @@ class LedgerStoreTest {
             newEntry(groceries, savings, "250000.50");
             newEntry(groceries, savings, "0.01");
 
-            SideTotals totals = entries.totalsFor(savings.id());
+            SideTotals totals = entries.totalsFor(OWNER, savings.id());
 
             assertThat(totals).isEqualTo(new SideTotals(Money.of("4500000"), Money.of("250000.51")));
             assertThat(savings.balance(totals)).isEqualTo(Money.of("4249999.49"));
-            assertThat(entries.totalsFor(AccountId.random())).isEqualTo(SideTotals.NONE);
+            assertThat(entries.totalsFor(OWNER, AccountId.random())).isEqualTo(SideTotals.NONE);
         }
 
         @Test
@@ -150,17 +156,17 @@ class LedgerStoreTest {
             JournalEntry original = newEntry(groceries, savings, "1000");
             JournalEntry reversal = original.reverse(JournalEntryId.random(), DATE, "Reverso");
 
-            entries.add(reversal);
+            entries.add(OWNER, reversal);
 
-            assertThat(entries.isReversed(original.id())).isTrue();
-            assertThat(entries.isReversed(reversal.id())).isFalse();
-            assertThat(entries.findById(reversal.id()).orElseThrow().reversalOf()).contains(original.id());
-            assertThat(savings.balance(entries.totalsFor(savings.id()))).isEqualTo(Money.ZERO);
+            assertThat(entries.isReversed(OWNER, original.id())).isTrue();
+            assertThat(entries.isReversed(OWNER, reversal.id())).isFalse();
+            assertThat(entries.findById(OWNER, reversal.id()).orElseThrow().reversalOf()).contains(original.id());
+            assertThat(savings.balance(entries.totalsFor(OWNER, savings.id()))).isEqualTo(Money.ZERO);
 
             JournalEntry secondReversal = original.reverse(JournalEntryId.random(), DATE, "Otro reverso");
-            assertThatThrownBy(() -> entries.add(secondReversal))
+            assertThatThrownBy(() -> entries.add(OWNER, secondReversal))
                     .isInstanceOf(EntryAlreadyReversedException.class);
-            assertThat(entries.findById(secondReversal.id())).isEmpty();
+            assertThat(entries.findById(OWNER, secondReversal.id())).isEmpty();
         }
 
         @Test
@@ -170,10 +176,10 @@ class LedgerStoreTest {
             JournalEntry entry = JournalEntry.post(JournalEntryId.random(), DATE, "Cuenta inexistente",
                     List.of(debit(savings.id(), Money.of("1")), credit(unknown, Money.of("1"))));
 
-            assertThatThrownBy(() -> entries.add(entry)).hasMessageContaining("entry_line_account_id_fkey");
+            assertThatThrownBy(() -> entries.add(OWNER, entry)).hasMessageContaining("entry_line_account_id_fkey");
 
-            assertThat(entries.findById(entry.id())).isEmpty();
-            assertThat(entries.totalsFor(savings.id())).isEqualTo(SideTotals.NONE);
+            assertThat(entries.findById(OWNER, entry.id())).isEmpty();
+            assertThat(entries.totalsFor(OWNER, savings.id())).isEqualTo(SideTotals.NONE);
         }
     }
 
@@ -186,8 +192,8 @@ class LedgerStoreTest {
         }
 
         private void insertEntry(UUID id, LocalDate date, UUID reversalOf) {
-            jdbc.sql("INSERT INTO journal_entry (id, entry_date, description, reversal_of) VALUES (?, ?, 'SQL', ?)")
-                    .params(id, date, reversalOf).update();
+            jdbc.sql("INSERT INTO journal_entry (id, owner_id, entry_date, description, reversal_of) VALUES (?, ?, ?, 'SQL', ?)")
+                    .params(id, OWNER.value(), date, reversalOf).update();
         }
 
         private void insertLine(UUID entry, int number, UUID account, String side, String amount) {
@@ -211,7 +217,7 @@ class LedgerStoreTest {
                 insertLine(entry, 2, credited, "CREDIT", "99.99");
             })).hasStackTraceContaining("no cuadra");
 
-            assertThat(entries.findById(new JournalEntryId(entry))).isEmpty();
+            assertThat(entries.findById(OWNER, new JournalEntryId(entry))).isEmpty();
         }
 
         @Test
@@ -240,7 +246,7 @@ class LedgerStoreTest {
                 insertLine(entry, 3, credited, "CREDIT", "100");
             });
 
-            assertThat(entries.findById(new JournalEntryId(entry)).orElseThrow().lines()).hasSize(3);
+            assertThat(entries.findById(OWNER, new JournalEntryId(entry)).orElseThrow().lines()).hasSize(3);
         }
 
         @Test
@@ -259,11 +265,11 @@ class LedgerStoreTest {
                 insertEntry(entry, DATE, null);
                 insertLine(entry, 1, debited, "IZQUIERDA", "5");
             })).hasStackTraceContaining("entry_line_side_valid");
-            assertThatThrownBy(() -> jdbc.sql("INSERT INTO account (id, name, type) VALUES (?, ' ', 'ASSET')")
-                    .params(UUID.randomUUID()).update())
+            assertThatThrownBy(() -> jdbc.sql("INSERT INTO account (id, owner_id, name, type) VALUES (?, ?, ' ', 'ASSET')")
+                    .params(UUID.randomUUID(), OWNER.value()).update())
                     .hasStackTraceContaining("account_name_not_blank");
-            assertThatThrownBy(() -> jdbc.sql("INSERT INTO account (id, name, type) VALUES (?, 'Cuenta', 'OTRO')")
-                    .params(UUID.randomUUID()).update())
+            assertThatThrownBy(() -> jdbc.sql("INSERT INTO account (id, owner_id, name, type) VALUES (?, ?, 'Cuenta', 'OTRO')")
+                    .params(UUID.randomUUID(), OWNER.value()).update())
                     .hasStackTraceContaining("account_type_valid");
         }
 
@@ -325,7 +331,7 @@ class LedgerStoreTest {
             assertThatThrownBy(() -> jdbc.sql("TRUNCATE entry_line, journal_entry, idempotency_key").update())
                     .hasStackTraceContaining("solo admite inserciones");
 
-            assertThat(entries.findById(entry.id()).orElseThrow().description()).isEqualTo("Mercado");
+            assertThat(entries.findById(OWNER, entry.id()).orElseThrow().description()).isEqualTo("Mercado");
         }
 
         @Test
@@ -375,7 +381,7 @@ class LedgerStoreTest {
         /** Abre una transacción en otro hilo que bloquea la cuenta hasta que se suelte el latch. */
         private CompletableFuture<Void> holdLock(Account account, CountDownLatch locked, CountDownLatch release) {
             return CompletableFuture.runAsync(() -> transactions.inTransaction(() -> {
-                assertThat(accounts.lockById(account.id())).contains(account);
+                assertThat(accounts.lockById(OWNER, account.id())).contains(account);
                 locked.countDown();
                 await(release);
                 return null;
@@ -400,7 +406,7 @@ class LedgerStoreTest {
             await(locked);
 
             CompletableFuture<Optional<Account>> second = CompletableFuture.supplyAsync(
-                    () -> transactions.inTransaction(() -> accounts.lockById(savings.id())));
+                    () -> transactions.inTransaction(() -> accounts.lockById(OWNER, savings.id())));
             Thread.sleep(WAIT_MS);
             assertThat(second).isNotDone();
 
@@ -420,19 +426,19 @@ class LedgerStoreTest {
 
             // La clave foránea de la línea toma FOR KEY SHARE, que no choca con FOR NO KEY UPDATE.
             CompletableFuture<Void> deposit = CompletableFuture.runAsync(
-                    () -> entries.add(unsavedEntry(savings, salary, "1000")));
+                    () -> entries.add(OWNER, unsavedEntry(savings, salary, "1000")));
             try {
                 deposit.get(5, TimeUnit.SECONDS);
             } finally {
                 release.countDown();
                 lock.get(10, TimeUnit.SECONDS);
             }
-            assertThat(entries.totalsFor(savings.id()).debits()).isEqualTo(Money.of("1000"));
+            assertThat(entries.totalsFor(OWNER, savings.id()).debits()).isEqualTo(Money.of("1000"));
         }
 
         @Test
         void lockingAnUnknownAccountFindsNothing() {
-            assertThat(transactions.inTransaction(() -> accounts.lockById(AccountId.random()))).isEmpty();
+            assertThat(transactions.inTransaction(() -> accounts.lockById(OWNER, AccountId.random()))).isEmpty();
         }
 
         @Test
@@ -443,12 +449,12 @@ class LedgerStoreTest {
             JournalEntry entry = unsavedEntry(cash, savings, "500");
 
             Optional<Claim> first = transactions.inTransaction(() -> {
-                Optional<Claim> claim = keys.claim(key, IdempotentOperation.TRANSFER, entry.id().value());
-                entries.add(entry);
+                Optional<Claim> claim = keys.claim(OWNER, key, IdempotentOperation.TRANSFER, entry.id().value());
+                entries.add(OWNER, entry);
                 return claim;
             });
             Optional<Claim> second = transactions.inTransaction(
-                    () -> keys.claim(key, IdempotentOperation.TRANSFER, UUID.randomUUID()));
+                    () -> keys.claim(OWNER, key, IdempotentOperation.TRANSFER, UUID.randomUUID()));
 
             assertThat(first).isEmpty();
             assertThat(second).contains(new Claim(IdempotentOperation.TRANSFER, entry.id().value()));
@@ -458,7 +464,7 @@ class LedgerStoreTest {
         void aKeyClaimedWithoutItsEntryCannotBeCommitted() {
             IdempotencyKey key = new IdempotencyKey(UUID.randomUUID().toString());
 
-            assertThatThrownBy(() -> transactions.inTransaction(() -> keys.claim(key, IdempotentOperation.TRANSFER, UUID.randomUUID())))
+            assertThatThrownBy(() -> transactions.inTransaction(() -> keys.claim(OWNER, key, IdempotentOperation.TRANSFER, UUID.randomUUID())))
                     .hasStackTraceContaining("idempotency_key_journal_entry_id_fkey");
             assertThat(jdbc.sql("SELECT count(*) FROM idempotency_key WHERE key = :key")
                     .param("key", key.value()).query(Long.class).single()).isZero();
@@ -469,7 +475,7 @@ class LedgerStoreTest {
             IdempotencyKey key = new IdempotencyKey(UUID.randomUUID().toString());
 
             assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                keys.claim(key, IdempotentOperation.TRANSFER, UUID.randomUUID());
+                keys.claim(OWNER, key, IdempotentOperation.TRANSFER, UUID.randomUUID());
                 throw new IllegalStateException("sin fondos");
             })).hasMessage("sin fondos");
 
@@ -477,8 +483,8 @@ class LedgerStoreTest {
             Account cash = newAccount("Efectivo", AccountType.ASSET);
             JournalEntry entry = unsavedEntry(cash, savings, "1");
             assertThat(transactions.inTransaction(() -> {
-                Optional<Claim> claim = keys.claim(key, IdempotentOperation.TRANSFER, entry.id().value());
-                entries.add(entry);
+                Optional<Claim> claim = keys.claim(OWNER, key, IdempotentOperation.TRANSFER, entry.id().value());
+                entries.add(OWNER, entry);
                 return claim;
             })).isEmpty();
         }
@@ -493,15 +499,15 @@ class LedgerStoreTest {
             CountDownLatch release = new CountDownLatch(1);
 
             CompletableFuture<Void> first = CompletableFuture.runAsync(() -> transactions.inTransaction(() -> {
-                assertThat(keys.claim(key, IdempotentOperation.TRANSFER, entry.id().value())).isEmpty();
+                assertThat(keys.claim(OWNER, key, IdempotentOperation.TRANSFER, entry.id().value())).isEmpty();
                 claimed.countDown();
                 await(release);
-                entries.add(entry);
+                entries.add(OWNER, entry);
                 return null;
             }));
             await(claimed);
             CompletableFuture<Optional<Claim>> second = CompletableFuture.supplyAsync(
-                    () -> transactions.inTransaction(() -> keys.claim(key, IdempotentOperation.TRANSFER, UUID.randomUUID())));
+                    () -> transactions.inTransaction(() -> keys.claim(OWNER, key, IdempotentOperation.TRANSFER, UUID.randomUUID())));
             Thread.sleep(WAIT_MS);
             assertThat(second).isNotDone();
 
@@ -517,8 +523,8 @@ class LedgerStoreTest {
             JournalEntry entry = newEntry(cash, savings, "1");
 
             for (String invalid : List.of("", "con espacio", "k".repeat(256))) {
-                assertThatThrownBy(() -> jdbc.sql("INSERT INTO idempotency_key (key, operation, journal_entry_id) VALUES (:k, 'TRANSFER', :e)")
-                        .param("k", invalid).param("e", entry.id().value()).update())
+                assertThatThrownBy(() -> jdbc.sql("INSERT INTO idempotency_key (owner_id, key, operation, journal_entry_id) VALUES (:o, :k, 'TRANSFER', :e)")
+                        .param("o", OWNER.value()).param("k", invalid).param("e", entry.id().value()).update())
                         .as(invalid).hasStackTraceContaining("idempotency_key_");
             }
         }
@@ -531,7 +537,7 @@ class LedgerStoreTest {
         private JournalEntry entryOn(LocalDate date, Account debited, Account credited, String amount) {
             JournalEntry entry = JournalEntry.post(JournalEntryId.random(), date, "Mercado " + amount,
                     List.of(debit(debited.id(), Money.of(amount)), credit(credited.id(), Money.of(amount))));
-            entries.add(entry);
+            entries.add(OWNER, entry);
             return entry;
         }
 
@@ -541,12 +547,12 @@ class LedgerStoreTest {
             Account account = new Account(AccountId.random(), "Cuenta de ahorros", AccountType.ASSET);
 
             assertThat(transactions.inTransaction(() -> {
-                Optional<Claim> claim = keys.claim(key, IdempotentOperation.ACCOUNT, account.id().value());
-                accounts.add(account);
+                Optional<Claim> claim = keys.claim(OWNER, key, IdempotentOperation.ACCOUNT, account.id().value());
+                accounts.add(OWNER, account);
                 return claim;
             })).isEmpty();
 
-            assertThat(transactions.inTransaction(() -> keys.claim(key, IdempotentOperation.TRANSFER, UUID.randomUUID())))
+            assertThat(transactions.inTransaction(() -> keys.claim(OWNER, key, IdempotentOperation.TRANSFER, UUID.randomUUID())))
                     .contains(new Claim(IdempotentOperation.ACCOUNT, account.id().value()));
         }
 
@@ -555,7 +561,7 @@ class LedgerStoreTest {
             IdempotencyKey key = new IdempotencyKey(UUID.randomUUID().toString());
 
             assertThatThrownBy(() -> transactions.inTransaction(
-                    () -> keys.claim(key, IdempotentOperation.ACCOUNT, UUID.randomUUID())))
+                    () -> keys.claim(OWNER, key, IdempotentOperation.ACCOUNT, UUID.randomUUID())))
                     .hasStackTraceContaining("idempotency_key_account_id_fkey");
         }
 
@@ -564,7 +570,7 @@ class LedgerStoreTest {
             Account savings = newAccount("Cuenta de ahorros", AccountType.ASSET);
             Account cash = newAccount("Efectivo", AccountType.ASSET);
             JournalEntry entry = newEntry(cash, savings, "1");
-            String insert = "INSERT INTO idempotency_key (key, operation, account_id, journal_entry_id) VALUES (:k, :op, :a, :e)";
+            String insert = "INSERT INTO idempotency_key (owner_id, key, operation, account_id, journal_entry_id) VALUES (:o, :k, :op, :a, :e)";
 
             for (Object[] row : List.<Object[]>of(
                     new Object[]{"ACCOUNT", null, entry.id().value()},
@@ -572,6 +578,7 @@ class LedgerStoreTest {
                     new Object[]{"ACCOUNT", savings.id().value(), entry.id().value()},
                     new Object[]{"OTRA", null, entry.id().value()})) {
                 assertThatThrownBy(() -> jdbc.sql(insert)
+                        .param("o", OWNER.value())
                         .param("k", UUID.randomUUID().toString())
                         .param("op", row[0])
                         .param("a", row[1], java.sql.Types.OTHER)
@@ -586,7 +593,7 @@ class LedgerStoreTest {
             Account first = newAccount("Primera", AccountType.ASSET);
             Account second = newAccount("Segunda", AccountType.INCOME);
 
-            List<Account> all = accounts.findAll();
+            List<Account> all = accounts.findAll(OWNER);
 
             assertThat(all).containsSubsequence(first, second);
         }
@@ -602,13 +609,13 @@ class LedgerStoreTest {
             JournalEntry newest = entryOn(DATE.plusDays(1), groceries, savings, "4");
             entryOn(DATE, groceries, other, "99");
 
-            EntryPage first = entries.entriesOf(savings.id(), null, 2);
+            EntryPage first = entries.entriesOf(OWNER, savings.id(), null, 2);
             assertThat(first.entries()).containsExactly(newest, sameDaySecond);
             assertThat(first.entries().getFirst().lines()).isEqualTo(newest.lines());
 
             // Un asiento nuevo no desplaza las páginas siguientes.
             entryOn(DATE.plusDays(5), groceries, savings, "5");
-            EntryPage second = entries.entriesOf(savings.id(), first.nextCursor().orElseThrow(), 2);
+            EntryPage second = entries.entriesOf(OWNER, savings.id(), first.nextCursor().orElseThrow(), 2);
             assertThat(second.entries()).containsExactly(sameDayFirst, old);
             assertThat(second.nextCursor()).isEmpty();
         }
@@ -617,7 +624,7 @@ class LedgerStoreTest {
         void anAccountWithoutEntriesHasAnEmptyPage() {
             Account empty = newAccount("Vacía", AccountType.ASSET);
 
-            assertThat(entries.entriesOf(empty.id(), null, 50)).isEqualTo(new EntryPage(List.of(), Optional.empty()));
+            assertThat(entries.entriesOf(OWNER, empty.id(), null, 50)).isEqualTo(new EntryPage(List.of(), Optional.empty()));
         }
 
         @Test
@@ -625,7 +632,7 @@ class LedgerStoreTest {
             Account savings = newAccount("Cuenta de ahorros", AccountType.ASSET);
 
             for (String cursor : List.of("no-es-base64!", "aG9sYQ", "MjAyNi0xMS0yOHx4fHk")) {
-                assertThatThrownBy(() -> entries.entriesOf(savings.id(), cursor, 10))
+                assertThatThrownBy(() -> entries.entriesOf(OWNER, savings.id(), cursor, 10))
                         .as(cursor).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
             }
         }

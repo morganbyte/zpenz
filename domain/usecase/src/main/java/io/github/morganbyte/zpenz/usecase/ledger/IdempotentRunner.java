@@ -3,6 +3,7 @@ package io.github.morganbyte.zpenz.usecase.ledger;
 import io.github.morganbyte.zpenz.model.ledger.IdempotencyKey;
 import io.github.morganbyte.zpenz.model.ledger.IdempotencyKeyReusedException;
 import io.github.morganbyte.zpenz.model.ledger.IdempotentOperation;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.gateways.IdempotencyKeyRepository;
 import io.github.morganbyte.zpenz.model.ledger.gateways.Transactions;
 
@@ -35,11 +36,12 @@ final class IdempotentRunner {
      * @param sameRequest si el recurso guardado corresponde a esta petición
      * @throws IdempotencyKeyReusedException si la clave se usó en otra operación o con otra petición
      */
-    <T> Idempotent<T> run(IdempotencyKey key, IdempotentOperation operation, UUID resourceId,
+    <T> Idempotent<T> run(OwnerId owner, IdempotencyKey key, IdempotentOperation operation, UUID resourceId,
                           Supplier<T> create, Function<UUID, T> previous, Predicate<T> sameRequest) {
+        Objects.requireNonNull(owner, "El dueño es obligatorio");
         Objects.requireNonNull(key, "La clave de idempotencia es obligatoria");
         return transactions.inTransaction(() -> {
-            Optional<IdempotencyKeyRepository.Claim> claimed = keys.claim(key, operation, resourceId);
+            Optional<IdempotencyKeyRepository.Claim> claimed = keys.claim(owner, key, operation, resourceId);
             if (claimed.isEmpty()) {
                 return new Idempotent<>(create.get(), false);
             }

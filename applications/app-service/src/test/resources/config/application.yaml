@@ -1,4 +1,7 @@
-# Solo para pruebas y ./gradlew :app-service:bootTestRun. En Render, API_TOKEN se define en el
-# panel (ADR-0008). classpath:/config/ se suma al application.yaml principal, no lo reemplaza.
+# Solo para pruebas y ./gradlew :app-service:bootTestRun. En Render, JWT_SECRET se define en el
+# panel (ADR-0010). classpath:/config/ se suma al application.yaml principal, no lo reemplaza.
 zpenz:
-  api-token: token-local-de-pruebas-0123456789abcdef
+  jwt-secret: secreto-local-de-pruebas-0123456789abcdef
+  limits:
+    registrations: 1000
+    logins: 1000

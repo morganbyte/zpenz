@@ -5,6 +5,7 @@ import io.github.morganbyte.zpenz.model.ledger.AccountBalance;
 import io.github.morganbyte.zpenz.model.ledger.AccountId;
 import io.github.morganbyte.zpenz.model.ledger.AccountNotFoundException;
 import io.github.morganbyte.zpenz.model.ledger.EntryPage;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.gateways.AccountRepository;
 import io.github.morganbyte.zpenz.model.ledger.gateways.JournalEntryRepository;
 
@@ -23,13 +24,13 @@ public class QueryAccountsUseCase {
     }
 
     /** Todas las cuentas con su saldo, en el orden en que se crearon. */
-    public List<AccountBalance> list() {
-        return accounts.findAll().stream().map(this::withBalance).toList();
+    public List<AccountBalance> list(OwnerId owner) {
+        return accounts.findAll(owner).stream().map(account -> withBalance(owner, account)).toList();
     }
 
     /** @throws AccountNotFoundException si la cuenta no existe */
-    public AccountBalance get(AccountId id) {
-        return withBalance(find(id));
+    public AccountBalance get(OwnerId owner, AccountId id) {
+        return withBalance(owner, find(owner, id));
     }
 
     /**
@@ -39,17 +40,17 @@ public class QueryAccountsUseCase {
      * @throws AccountNotFoundException si la cuenta no existe
      * @throws IllegalArgumentException si el límite o el cursor no son válidos
      */
-    public EntryPage entries(AccountId id, String after, int limit) {
+    public EntryPage entries(OwnerId owner, AccountId id, String after, int limit) {
         EntryPage.checkLimit(limit);
-        find(id);
-        return entries.entriesOf(id, after, limit);
+        find(owner, id);
+        return entries.entriesOf(owner, id, after, limit);
     }
 
-    private Account find(AccountId id) {
-        return accounts.findById(id).orElseThrow(() -> new AccountNotFoundException(id));
+    private Account find(OwnerId owner, AccountId id) {
+        return accounts.findById(owner, id).orElseThrow(() -> new AccountNotFoundException(id));
     }
 
-    private AccountBalance withBalance(Account account) {
-        return new AccountBalance(account, account.balance(entries.totalsFor(account.id())));
+    private AccountBalance withBalance(OwnerId owner, Account account) {
+        return new AccountBalance(account, account.balance(entries.totalsFor(owner, account.id())));
     }
 }

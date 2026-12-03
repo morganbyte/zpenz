@@ -2,7 +2,6 @@ package io.github.morganbyte.zpenz;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
@@ -39,7 +38,6 @@ class ApiV1EndToEndTest {
     @LocalServerPort
     private int port;
 
-    @Value("${zpenz.api-token}")
     private String token;
 
     private final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
@@ -50,6 +48,7 @@ class ApiV1EndToEndTest {
 
     @BeforeEach
     void openAccounts() throws Exception {
+        token = newUser();
         savings = createAccount("Cuenta de ahorros", "ASSET");
         cash = createAccount("Efectivo", "ASSET");
         opening = createAccount("Saldo inicial", "EQUITY");
@@ -233,6 +232,143 @@ class ApiV1EndToEndTest {
                 HttpResponse.BodyHandlers.ofString());
         assertThat(docs.statusCode()).isEqualTo(200);
         assertThat(docs.body()).contains("\"/api/v1/transfers\"");
+    }
+
+    private static final String PASSWORD = "una clave bien larga";
+
+    private static String field(String body, String name) {
+        Matcher m = Pattern.compile("\"" + name + "\":\"([^\"]+)\"").matcher(body);
+        assertThat(m.find()).as(body).isTrue();
+        return m.group(1);
+    }
+
+    private HttpResponse<String> auth(String action, String json) throws Exception {
+        return client.send(post("/api/v1/auth/" + action, json).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String credentials(String email, String password) {
+        return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
+    }
+
+    private static String refreshBody(String refreshToken) {
+        return "{\"refreshToken\":\"" + refreshToken + "\"}";
+    }
+
+    private String register() throws Exception {
+        String email = UUID.randomUUID() + "@example.com";
+        assertThat(auth("register", credentials(email, PASSWORD)).statusCode()).isEqualTo(201);
+        return email;
+    }
+
+    /** Registra a una persona nueva y devuelve su access token. */
+    private String newUser() throws Exception {
+        return field(auth("login", credentials(register(), PASSWORD)).body(), "accessToken");
+    }
+
+    @Test
+    void onePersonCannotSeeOrMoveWhatBelongsToAnother() throws Exception {
+        String key = newKey();
+        String entry = idOf(transfer(key, savings, cash, "1000").body());
+        String ana = token;
+
+        token = newUser();
+        String mine = createAccount("Mía", "EQUITY");
+
+        assertThat(send(get("/api/v1/accounts")).body()).contains(mine).doesNotContain(savings, cash, opening);
+        assertThat(send(get("/api/v1/accounts/" + savings)).statusCode()).isEqualTo(404);
+        assertThat(send(get("/api/v1/accounts/" + savings + "/entries")).statusCode()).isEqualTo(404);
+        assertThat(send(get("/api/v1/journal-entries/" + entry)).statusCode()).isEqualTo(404);
+        assertThat(send(post("/api/v1/journal-entries/" + entry + "/reversal",
+                "{\"date\":\"" + DATE + "\",\"description\":\"Robo\"}").header("Idempotency-Key", newKey()))
+                .statusCode()).isEqualTo(404);
+        assertThat(transfer(newKey(), savings, mine, "1").statusCode()).isEqualTo(404);
+        assertThat(transfer(newKey(), mine, savings, "1").statusCode()).isEqualTo(404);
+        assertThat(send(post("/api/v1/journal-entries", """
+                {"date":"%s","description":"Robo","lines":[
+                  {"accountId":"%s","side":"DEBIT","amount":"1"},
+                  {"accountId":"%s","side":"CREDIT","amount":"1"}]}""".formatted(DATE, mine, savings))
+                .header("Idempotency-Key", newKey())).statusCode()).isEqualTo(404);
+        // La misma clave de otra persona no choca ni muestra su transferencia.
+        String other = createAccount("Otra", "ASSET");
+        HttpResponse<String> sameKey = transfer(key, mine, other, "5");
+        assertThat(sameKey.statusCode()).isEqualTo(201);
+        assertThat(sameKey.headers().firstValue("Idempotent-Replayed")).contains("false");
+
+        token = ana;
+        assertThat(balance(savings)).isEqualTo("99000.00");
+    }
+
+    @Test
+    void registersAndLogsInWithoutRevealingWhatFailed() throws Exception {
+        String email = register();
+
+        HttpResponse<String> again = auth("register", credentials(email.toUpperCase(), PASSWORD));
+        assertThat(again.statusCode()).isEqualTo(409);
+        assertThat(again.body()).contains("\"code\":\"email-already-registered\"");
+        HttpResponse<String> weak = auth("register", credentials("x" + email, "corta"));
+        assertThat(weak.statusCode()).isEqualTo(400);
+        assertThat(weak.body()).contains("\"field\":\"password\"").doesNotContain("corta\"");
+        // 40 letras ñ son 80 bytes: no caben en bcrypt.
+        assertThat(auth("register", credentials("y" + email, "ñ".repeat(40))).statusCode()).isEqualTo(400);
+        assertThat(auth("register", credentials("no-es-correo", PASSWORD)).statusCode()).isEqualTo(400);
+
+        HttpResponse<String> wrongPassword = auth("login", credentials(email, "otra clave bien larga"));
+        HttpResponse<String> unknownEmail = auth("login", credentials("nadie-" + email, PASSWORD));
+        assertThat(wrongPassword.statusCode()).isEqualTo(401);
+        assertThat(unknownEmail.statusCode()).isEqualTo(401);
+        assertThat(wrongPassword.body()).isEqualTo(unknownEmail.body()).contains("\"code\":\"invalid-credentials\"");
+        assertThat(auth("login", credentials(email.toUpperCase(), PASSWORD)).statusCode()).isEqualTo(200);
+        assertThat(auth("login", credentials("historico@zpenz.invalid", "!")).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void limitsLoginAttemptsPerEmail() throws Exception {
+        String email = register();
+        for (int i = 0; i < 10; i++) {
+            assertThat(auth("login", credentials(email, "clave equivocada")).statusCode()).isEqualTo(401);
+        }
+        HttpResponse<String> blocked = auth("login", credentials(email, PASSWORD));
+        assertThat(blocked.statusCode()).isEqualTo(429);
+        assertThat(blocked.body()).contains("\"code\":\"too-many-attempts\"");
+    }
+
+    @Test
+    void refreshTokensServeOnceAndReuseClosesTheSession() throws Exception {
+        String first = field(auth("login", credentials(register(), PASSWORD)).body(), "refreshToken");
+
+        // Un access token vencido o dañado en la cabecera no impide renovar.
+        HttpResponse<String> renewed = client.send(post("/api/v1/auth/refresh", refreshBody(first))
+                .header("Authorization", "Bearer basura").build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(renewed.statusCode()).isEqualTo(200);
+        String second = field(renewed.body(), "refreshToken");
+        token = field(renewed.body(), "accessToken");
+        assertThat(send(get("/api/v1/accounts")).statusCode()).isEqualTo(200);
+
+        assertThat(auth("refresh", refreshBody(first)).body()).contains("\"code\":\"invalid-session\"");
+        assertThat(auth("refresh", refreshBody(second)).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void logoutClosesTheSession() throws Exception {
+        String refresh = field(auth("login", credentials(register(), PASSWORD)).body(), "refreshToken");
+
+        assertThat(auth("logout", refreshBody(refresh)).statusCode()).isEqualTo(204);
+        assertThat(auth("refresh", refreshBody(refresh)).statusCode()).isEqualTo(401);
+        assertThat(auth("logout", refreshBody("no-existe")).statusCode()).isEqualTo(204);
+    }
+
+    @Test
+    void rejectsTamperedTokens() throws Exception {
+        String[] parts = token.split("\\.");
+        String unsigned = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"alg\":\"none\"}".getBytes()) + "." + parts[1] + ".";
+        String otherUser = newUser().split("\\.")[1];
+        for (String bad : List.of("basura", unsigned, parts[0] + "." + otherUser + "." + parts[2])) {
+            token = bad;
+            HttpResponse<String> response = send(get("/api/v1/accounts"));
+            assertThat(response.statusCode()).as(bad).isEqualTo(401);
+            assertThat(response.body()).contains("\"code\":\"unauthorized\"");
+        }
     }
 
     private String createAccount(String name, String type) throws Exception {

@@ -3,6 +3,7 @@ package io.github.morganbyte.zpenz.ledgerstore;
 import io.github.morganbyte.zpenz.model.ledger.Account;
 import io.github.morganbyte.zpenz.model.ledger.AccountId;
 import io.github.morganbyte.zpenz.model.ledger.AccountType;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.gateways.AccountRepository;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -26,8 +27,9 @@ public class PostgresAccountRepository implements AccountRepository {
     }
 
     @Override
-    public void add(Account account) {
-        jdbc.sql("INSERT INTO account (id, name, type) VALUES (:id, :name, :type)")
+    public void add(OwnerId owner, Account account) {
+        jdbc.sql("INSERT INTO account (id, owner_id, name, type) VALUES (:id, :owner, :name, :type)")
+                .param("owner", owner.value())
                 .param("id", account.id().value())
                 .param("name", account.name())
                 .param("type", account.type().name())
@@ -35,16 +37,18 @@ public class PostgresAccountRepository implements AccountRepository {
     }
 
     @Override
-    public Optional<Account> findById(AccountId id) {
-        return jdbc.sql("SELECT id, name, type FROM account WHERE id = :id")
+    public Optional<Account> findById(OwnerId owner, AccountId id) {
+        return jdbc.sql("SELECT id, name, type FROM account WHERE id = :id AND owner_id = :owner")
+                .param("owner", owner.value())
                 .param("id", id.value())
                 .query(PostgresAccountRepository::toAccount)
                 .optional();
     }
 
     @Override
-    public List<Account> findAll() {
-        return jdbc.sql("SELECT id, name, type FROM account ORDER BY created_at, id")
+    public List<Account> findAll(OwnerId owner) {
+        return jdbc.sql("SELECT id, name, type FROM account WHERE owner_id = :owner ORDER BY created_at, id")
+                .param("owner", owner.value())
                 .query(PostgresAccountRepository::toAccount)
                 .list();
     }
@@ -62,20 +66,22 @@ public class PostgresAccountRepository implements AccountRepository {
      * pero no con este bloqueo (ADR-0008).
      */
     @Override
-    public Optional<Account> lockById(AccountId id) {
-        return jdbc.sql("SELECT id, name, type FROM account WHERE id = :id FOR NO KEY UPDATE")
+    public Optional<Account> lockById(OwnerId owner, AccountId id) {
+        return jdbc.sql("SELECT id, name, type FROM account WHERE id = :id AND owner_id = :owner FOR NO KEY UPDATE")
+                .param("owner", owner.value())
                 .param("id", id.value())
                 .query(PostgresAccountRepository::toAccount)
                 .optional();
     }
 
     @Override
-    public Set<AccountId> findMissing(Collection<AccountId> ids) {
+    public Set<AccountId> findMissing(OwnerId owner, Collection<AccountId> ids) {
         if (ids.isEmpty()) {
             return Set.of();
         }
         List<UUID> wanted = ids.stream().map(AccountId::value).distinct().toList();
-        List<UUID> found = jdbc.sql("SELECT id FROM account WHERE id IN (:ids)")
+        List<UUID> found = jdbc.sql("SELECT id FROM account WHERE id IN (:ids) AND owner_id = :owner")
+                .param("owner", owner.value())
                 .param("ids", wanted)
                 .query(UUID.class)
                 .list();

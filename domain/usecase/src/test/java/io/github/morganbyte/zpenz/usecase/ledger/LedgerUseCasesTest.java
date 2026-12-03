@@ -8,6 +8,7 @@ import io.github.morganbyte.zpenz.model.ledger.EntryAlreadyReversedException;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntry;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntryId;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntryNotFoundException;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.money.Money;
 import org.junit.jupiter.api.Test;
 
@@ -25,43 +26,45 @@ class LedgerUseCasesTest {
 
     private static final LocalDate DATE = LocalDate.of(2026, 11, 28);
 
+    private static final OwnerId OWNER = OwnerId.random();
+
     private final InMemoryLedger ledger = new InMemoryLedger();
     private final CreateAccountUseCase createAccount = new CreateAccountUseCase(ledger, ledger, ledger);
     private final PostJournalEntryUseCase postEntry = new PostJournalEntryUseCase(ledger, ledger, ledger, ledger);
     private final ReverseJournalEntryUseCase reverseEntry = new ReverseJournalEntryUseCase(ledger, ledger, ledger);
     private final GetBalanceUseCase getBalance = new GetBalanceUseCase(ledger, ledger);
 
-    private final Account savings = createAccount.create("Cuenta de ahorros", AccountType.ASSET);
-    private final Account salary = createAccount.create("Salario", AccountType.INCOME);
-    private final Account groceries = createAccount.create("Mercado", AccountType.EXPENSE);
+    private final Account savings = createAccount.create(OWNER, "Cuenta de ahorros", AccountType.ASSET);
+    private final Account salary = createAccount.create(OWNER, "Salario", AccountType.INCOME);
+    private final Account groceries = createAccount.create(OWNER, "Mercado", AccountType.EXPENSE);
 
     private JournalEntry payGroceries(String amount) {
-        return postEntry.post(DATE, "Mercado",
+        return postEntry.post(OWNER, DATE, "Mercado",
                 List.of(debit(groceries.id(), Money.of(amount)), credit(savings.id(), Money.of(amount))));
     }
 
     @Test
     void createsAccountsWithZeroBalance() {
         assertThat(ledger.accounts).containsKeys(savings.id(), salary.id(), groceries.id());
-        assertThat(getBalance.balanceOf(savings.id())).isEqualTo(Money.ZERO);
+        assertThat(getBalance.balanceOf(OWNER, savings.id())).isEqualTo(Money.ZERO);
     }
 
     @Test
     void postsEntriesAndCalculatesBalances() {
-        postEntry.post(DATE, "Salario",
+        postEntry.post(OWNER, DATE, "Salario",
                 List.of(debit(savings.id(), Money.of("4500000")), credit(salary.id(), Money.of("4500000"))));
         payGroceries("250000.50");
 
-        assertThat(getBalance.balanceOf(savings.id())).isEqualTo(Money.of("4249999.50"));
-        assertThat(getBalance.balanceOf(salary.id())).isEqualTo(Money.of("4500000"));
-        assertThat(getBalance.balanceOf(groceries.id())).isEqualTo(Money.of("250000.50"));
+        assertThat(getBalance.balanceOf(OWNER, savings.id())).isEqualTo(Money.of("4249999.50"));
+        assertThat(getBalance.balanceOf(OWNER, salary.id())).isEqualTo(Money.of("4500000"));
+        assertThat(getBalance.balanceOf(OWNER, groceries.id())).isEqualTo(Money.of("250000.50"));
     }
 
     @Test
     void rejectsAnEntryAgainstAnAccountThatDoesNotExist() {
         AccountId unknown = AccountId.random();
 
-        assertThatThrownBy(() -> postEntry.post(DATE, "Mercado",
+        assertThatThrownBy(() -> postEntry.post(OWNER, DATE, "Mercado",
                 List.of(debit(unknown, Money.of("1")), credit(savings.id(), Money.of("1")))))
                 .isInstanceOf(AccountNotFoundException.class)
                 .hasMessageContaining(unknown.value().toString());
@@ -70,7 +73,7 @@ class LedgerUseCasesTest {
 
     @Test
     void doesNotRecordAnUnbalancedEntry() {
-        assertThatIllegalArgumentException().isThrownBy(() -> postEntry.post(DATE, "Mercado",
+        assertThatIllegalArgumentException().isThrownBy(() -> postEntry.post(OWNER, DATE, "Mercado",
                 List.of(debit(groceries.id(), Money.of("2")), credit(savings.id(), Money.of("1")))));
         assertThat(ledger.entries).isEmpty();
     }
@@ -79,29 +82,29 @@ class LedgerUseCasesTest {
     void reversesAnEntryAndTheBalanceReturnsToZero() {
         JournalEntry duplicated = payGroceries("250000");
 
-        JournalEntry reversal = reverseEntry.reverse(duplicated.id(), DATE, "Reverso: mercado duplicado");
+        JournalEntry reversal = reverseEntry.reverse(OWNER, duplicated.id(), DATE, "Reverso: mercado duplicado");
 
         assertThat(reversal.reversalOf()).contains(duplicated.id());
         assertThat(ledger.entries).containsKeys(duplicated.id(), reversal.id());
-        assertThat(getBalance.balanceOf(savings.id())).isEqualTo(Money.ZERO);
-        assertThat(getBalance.balanceOf(groceries.id())).isEqualTo(Money.ZERO);
+        assertThat(getBalance.balanceOf(OWNER, savings.id())).isEqualTo(Money.ZERO);
+        assertThat(getBalance.balanceOf(OWNER, groceries.id())).isEqualTo(Money.ZERO);
     }
 
     @Test
     void anEntryIsReversedOnlyOnce() {
         JournalEntry entry = payGroceries("1000");
-        reverseEntry.reverse(entry.id(), DATE, "Reverso");
+        reverseEntry.reverse(OWNER, entry.id(), DATE, "Reverso");
 
-        assertThatThrownBy(() -> reverseEntry.reverse(entry.id(), DATE, "Otro reverso"))
+        assertThatThrownBy(() -> reverseEntry.reverse(OWNER, entry.id(), DATE, "Otro reverso"))
                 .isInstanceOf(EntryAlreadyReversedException.class);
         assertThat(ledger.entries).hasSize(2);
     }
 
     @Test
     void aReversalCannotBeReversed() {
-        JournalEntry reversal = reverseEntry.reverse(payGroceries("1000").id(), DATE, "Reverso");
+        JournalEntry reversal = reverseEntry.reverse(OWNER, payGroceries("1000").id(), DATE, "Reverso");
 
-        assertThatIllegalStateException().isThrownBy(() -> reverseEntry.reverse(reversal.id(), DATE, "Reverso del reverso"));
+        assertThatIllegalStateException().isThrownBy(() -> reverseEntry.reverse(OWNER, reversal.id(), DATE, "Reverso del reverso"));
     }
 
     @Test
@@ -109,9 +112,9 @@ class LedgerUseCasesTest {
         JournalEntryId unknownEntry = JournalEntryId.random();
         AccountId unknownAccount = AccountId.random();
 
-        assertThatThrownBy(() -> reverseEntry.reverse(unknownEntry, DATE, "Reverso"))
+        assertThatThrownBy(() -> reverseEntry.reverse(OWNER, unknownEntry, DATE, "Reverso"))
                 .isInstanceOf(JournalEntryNotFoundException.class);
-        assertThatThrownBy(() -> getBalance.balanceOf(unknownAccount))
+        assertThatThrownBy(() -> getBalance.balanceOf(OWNER, unknownAccount))
                 .isInstanceOf(AccountNotFoundException.class);
     }
 }

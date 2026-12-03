@@ -72,7 +72,7 @@ El reporte de cobertura de JaCoCo queda en `build/reports/`. Las pruebas de pers
 curl localhost:8080/actuator/health    # {"status":"UP", ...}
 ```
 
-No hace falta instalar PostgreSQL. Los datos se pierden al detener la aplicación. En local, el token de la API es el de [`src/test/resources/config/application.yaml`](applications/app-service/src/test/resources/config/application.yaml).
+No hace falta instalar PostgreSQL. Los datos se pierden al detener la aplicación. Para usar la API, regístrese e inicie sesión (ver abajo).
 
 ## Cómo correr con Docker
 
@@ -84,7 +84,7 @@ docker run -d --name db --network zpenz -e POSTGRES_DB=zpenz -e POSTGRES_USER=zp
 docker build -f deployment/Dockerfile -t zpenz .
 docker run --rm --network zpenz -p 8080:8080 \
   -e DB_URL=jdbc:postgresql://db:5432/zpenz -e DB_USERNAME=zpenz -e DB_PASSWORD=zpenz \
-  -e API_TOKEN=$(openssl rand -hex 32) zpenz
+  -e JWT_SECRET=$(openssl rand -hex 32) zpenz
 curl localhost:8080/actuator/health   # {"status":"UP", ...}
 ```
 
@@ -94,24 +94,30 @@ La imagen compila el proyecto por dentro, así que no hace falta correr `./gradl
 |---|---|
 | `DB_URL` | URL JDBC de PostgreSQL. Debe empezar por `jdbc:postgresql://`. |
 | `DB_USERNAME`, `DB_PASSWORD` | Credenciales de la base. |
-| `API_TOKEN` | Token de la API, de al menos 32 caracteres ([ADR-0008](docs/adr/0008-transferencias-atomicas-idempotentes-concurrentes.md)). Sin él la aplicación no arranca. Se reemplaza por JWT en la Fase 5. |
+| `JWT_SECRET` | Secreto que firma los tokens, de al menos 32 bytes ([ADR-0010](docs/adr/0010-usuarios-jwt-y-propiedad.md)). Sin él la aplicación no arranca. |
 | `PORT` | Puerto HTTP (por defecto 8080). |
 | `RENDER_GIT_COMMIT` | Commit que muestra `/actuator/info`. Render la define sola. |
 
 ## Cómo usar la API
 
-La documentación interactiva está en **[/swagger-ui.html](https://zpenz.onrender.com/swagger-ui.html)** y el contrato OpenAPI en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) ([ADR-0009](docs/adr/0009-api-rest-v1-openapi.md)). Swagger UI es público; para probar la API, use el botón *Authorize* con el token.
+La documentación interactiva está en **[/swagger-ui.html](https://zpenz.onrender.com/swagger-ui.html)** y el contrato OpenAPI en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) ([ADR-0009](docs/adr/0009-api-rest-v1-openapi.md)). Swagger UI es público; para probar la API, regístrese, inicie sesión y pegue el `accessToken` en *Authorize*.
 
 Reglas de la API v1:
 
-- Todas las rutas están bajo `/api/v1` y exigen `Authorization: Bearer $API_TOKEN` hasta la Fase 5.
-- Todo `POST` exige `Idempotency-Key`. Repetir la petición con la misma clave devuelve el mismo recurso con `Idempotent-Replayed: true`; otra petición con la misma clave responde 422.
+- Todas las rutas están bajo `/api/v1` y exigen `Authorization: Bearer <accessToken>`, menos las de `/api/v1/auth`.
+- Cada persona solo ve y mueve lo suyo. Lo ajeno responde 404.
+- El `accessToken` dura 15 minutos. Se renueva en `/api/v1/auth/refresh` con el `refreshToken`, que sirve una sola vez.
+- Todo `POST` exige `Idempotency-Key`, menos los de `/api/v1/auth`. Repetir la petición con la misma clave devuelve el mismo recurso con `Idempotent-Replayed: true`; otra petición con la misma clave responde 422.
 - Los montos son **texto** con hasta dos decimales (`"70000.50"`). Un número JSON se rechaza.
 - Los errores siguen *Problem Details* (RFC 9457) con un campo `code` estable, por ejemplo `insufficient-funds`.
 
 ```bash
 API=http://localhost:8080/api/v1
-AUTH="Authorization: Bearer $API_TOKEN"
+
+# Registrarse e iniciar sesión. La respuesta trae accessToken y refreshToken.
+curl -s -H 'Content-Type: application/json' $API/auth/register -d '{"email":"ana@example.com","password":"una clave bien larga"}'
+curl -s -H 'Content-Type: application/json' $API/auth/login -d '{"email":"ana@example.com","password":"una clave bien larga"}'
+AUTH="Authorization: Bearer <accessToken>"
 
 # Cuentas: ASSET, LIABILITY, EQUITY, INCOME o EXPENSE.
 curl -s -H "$AUTH" -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" $API/accounts \
@@ -137,7 +143,7 @@ La aplicación corre en el plan gratuito de Render ([ADR-0005](docs/adr/0005-des
 
 - **Nunca registres un método de pago en Render.** Sin tarjeta, al agotar los límites gratuitos Render suspende el servicio. Con tarjeta, cobra el excedente.
 - El servicio gratuito se duerme tras 15 minutos sin tráfico. La primera petición después de una pausa puede tardar entre 2 y 3 minutos.
-- `API_TOKEN` también se configura en el panel de Render. Genéralo con `openssl rand -hex 32` y guárdalo en tu gestor de contraseñas.
+- `JWT_SECRET` también se configura en el panel de Render, **antes** de desplegar. Genéralo con `openssl rand -hex 32` y guárdalo en tu gestor de contraseñas.
 - La base es PostgreSQL 17 en el plan gratuito de Neon. `DB_URL`, `DB_USERNAME` y `DB_PASSWORD` se configuran en el panel de Render, nunca en el repositorio. `DB_URL` usa el endpoint **directo** de Neon (sin `-pooler` en el host) con `?sslmode=require`.
 - `/actuator/health` incluye la base: si Neon no responde, el servicio aparece caído.
 - `/actuator/info` muestra el commit desplegado, para verificar cada despliegue.

@@ -2,6 +2,7 @@ package io.github.morganbyte.zpenz.ledgerstore;
 
 import io.github.morganbyte.zpenz.model.ledger.IdempotencyKey;
 import io.github.morganbyte.zpenz.model.ledger.IdempotentOperation;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.gateways.IdempotencyKeyRepository;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -25,12 +26,23 @@ public class PostgresIdempotencyKeyRepository implements IdempotencyKeyRepositor
      * {@code READ COMMITTED}, ya ve su fila. Si se deshace, el {@code INSERT} reclama la clave.
      */
     @Override
-    public Optional<Claim> claim(IdempotencyKey key, IdempotentOperation operation, UUID resourceId) {
+    public Optional<Claim> claim(OwnerId owner, IdempotencyKey key, IdempotentOperation operation, UUID resourceId) {
+        // Las claves vencen a los 30 días (ADR-0010). SKIP LOCKED: si otra transacción ya las está
+        // borrando, no hay que esperarla.
+        jdbc.sql("""
+                        DELETE FROM idempotency_key
+                         WHERE (owner_id, key) IN (
+                               SELECT owner_id, key FROM idempotency_key
+                                WHERE owner_id = :owner AND created_at < now() - INTERVAL '30 days'
+                                  FOR UPDATE SKIP LOCKED)""")
+                .param("owner", owner.value())
+                .update();
         boolean account = operation.producesAccount();
         int claimed = jdbc.sql("""
-                        INSERT INTO idempotency_key (key, operation, account_id, journal_entry_id)
-                        VALUES (:key, :operation, :accountId, :entryId)
-                        ON CONFLICT (key) DO NOTHING""")
+                        INSERT INTO idempotency_key (owner_id, key, operation, account_id, journal_entry_id)
+                        VALUES (:owner, :key, :operation, :accountId, :entryId)
+                        ON CONFLICT (owner_id, key) DO NOTHING""")
+                .param("owner", owner.value())
                 .param("key", key.value())
                 .param("operation", operation.name())
                 .param("accountId", account ? resourceId : null, Types.OTHER)
@@ -42,7 +54,8 @@ public class PostgresIdempotencyKeyRepository implements IdempotencyKeyRepositor
         return Optional.of(jdbc.sql("""
                         SELECT operation, coalesce(account_id, journal_entry_id) AS resource_id
                           FROM idempotency_key
-                         WHERE key = :key""")
+                         WHERE owner_id = :owner AND key = :key""")
+                .param("owner", owner.value())
                 .param("key", key.value())
                 .query((rs, row) -> new Claim(
                         IdempotentOperation.valueOf(rs.getString("operation")),

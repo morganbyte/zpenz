@@ -9,6 +9,7 @@ import io.github.morganbyte.zpenz.model.ledger.AccountId;
 import io.github.morganbyte.zpenz.model.ledger.AccountType;
 import io.github.morganbyte.zpenz.model.ledger.EntryPage;
 import io.github.morganbyte.zpenz.model.ledger.IdempotencyKey;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.money.Money;
 import io.github.morganbyte.zpenz.usecase.ledger.CreateAccountUseCase;
 import io.github.morganbyte.zpenz.usecase.ledger.Idempotent;
@@ -75,10 +76,10 @@ public class AccountController {
     public ResponseEntity<AccountResponse> create(
             @Parameter(description = ApiV1.KEY_DESCRIPTION, required = true)
             @RequestHeader(ApiV1.IDEMPOTENCY_KEY) @Pattern(regexp = ApiV1.KEY_PATTERN, message = ApiV1.KEY_MESSAGE) String key,
-            @Valid @RequestBody CreateAccountRequest request) {
-        Idempotent<Account> result = createAccount.create(new IdempotencyKey(key), request.name(), request.type());
+            @Valid @RequestBody CreateAccountRequest request, OwnerId owner) {
+        Idempotent<Account> result = createAccount.create(owner, new IdempotencyKey(key), request.name(), request.type());
         Account account = result.value();
-        AccountBalance balance = result.replayed() ? queries.get(account.id()) : new AccountBalance(account, Money.ZERO);
+        AccountBalance balance = result.replayed() ? queries.get(owner, account.id()) : new AccountBalance(account, Money.ZERO);
         return ResponseEntity.created(URI.create(ApiV1.BASE + "/accounts/" + account.id().value()))
                 .header(ApiV1.REPLAYED, String.valueOf(result.replayed()))
                 .body(AccountResponse.of(balance));
@@ -86,8 +87,8 @@ public class AccountController {
 
     @GetMapping
     @Operation(operationId = "listAccounts", summary = "Listar las cuentas", description = "Todas las cuentas con su saldo, en el orden en que se crearon.")
-    public AccountListResponse list() {
-        return new AccountListResponse(queries.list().stream().map(AccountResponse::of).toList());
+    public AccountListResponse list(OwnerId owner) {
+        return new AccountListResponse(queries.list(owner).stream().map(AccountResponse::of).toList());
     }
 
     @GetMapping("/{id}")
@@ -95,8 +96,8 @@ public class AccountController {
     @ApiResponse(responseCode = "200", description = "La cuenta.")
     @ApiResponse(responseCode = "404", description = "`account-not-found`.",
             content = @Content(mediaType = ApiV1.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
-    public AccountResponse get(@PathVariable("id") UUID id) {
-        return AccountResponse.of(queries.get(new AccountId(id)));
+    public AccountResponse get(@PathVariable("id") UUID id, OwnerId owner) {
+        return AccountResponse.of(queries.get(owner, new AccountId(id)));
     }
 
     @GetMapping("/{id}/entries")
@@ -115,7 +116,8 @@ public class AccountController {
             @Parameter(description = "Asientos por página, de 1 a " + EntryPage.MAX_LIMIT + ".")
             @RequestParam(name = "limit", defaultValue = "" + EntryPage.DEFAULT_LIMIT)
             @Min(value = 1, message = "debe ser al menos {value}") @Max(value = EntryPage.MAX_LIMIT, message = "no puede pasar de {value}")
-            int limit) {
-        return EntryPageResponse.of(queries.entries(new AccountId(id), cursor, limit));
+            int limit,
+            OwnerId owner) {
+        return EntryPageResponse.of(queries.entries(owner, new AccountId(id), cursor, limit));
     }
 }

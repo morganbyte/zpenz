@@ -1,11 +1,15 @@
 package io.github.morganbyte.zpenz.api.ledger;
 
+import io.github.morganbyte.zpenz.api.auth.TooManyAttemptsException;
 import io.github.morganbyte.zpenz.model.ledger.AccountNotFoundException;
 import io.github.morganbyte.zpenz.model.ledger.EntryAlreadyReversedException;
 import io.github.morganbyte.zpenz.model.ledger.EntryIsReversalException;
 import io.github.morganbyte.zpenz.model.ledger.IdempotencyKeyReusedException;
 import io.github.morganbyte.zpenz.model.ledger.InsufficientFundsException;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntryNotFoundException;
+import io.github.morganbyte.zpenz.model.user.EmailAlreadyRegisteredException;
+import io.github.morganbyte.zpenz.model.user.InvalidCredentialsException;
+import io.github.morganbyte.zpenz.model.user.InvalidSessionException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpHeaders;
@@ -70,6 +74,26 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(IdempotencyKeyReusedException.class)
     ProblemDetail keyReused(IdempotencyKeyReusedException e) {
         return problem(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage(), "idempotency-key-reused");
+    }
+
+    @ExceptionHandler(EmailAlreadyRegisteredException.class)
+    ProblemDetail emailTaken(EmailAlreadyRegisteredException e) {
+        return problem(HttpStatus.CONFLICT, e.getMessage(), "email-already-registered");
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    ProblemDetail invalidCredentials(InvalidCredentialsException e) {
+        return problem(HttpStatus.UNAUTHORIZED, e.getMessage(), "invalid-credentials");
+    }
+
+    @ExceptionHandler(InvalidSessionException.class)
+    ProblemDetail invalidSession(InvalidSessionException e) {
+        return problem(HttpStatus.UNAUTHORIZED, e.getMessage(), "invalid-session");
+    }
+
+    @ExceptionHandler(TooManyAttemptsException.class)
+    ProblemDetail tooManyAttempts(TooManyAttemptsException e) {
+        return problem(HttpStatus.TOO_MANY_REQUESTS, e.getMessage(), "too-many-attempts");
     }
 
     /** Un cuerpo JSON que no pasa Bean Validation: se reportan todos los campos, no solo el primero. */

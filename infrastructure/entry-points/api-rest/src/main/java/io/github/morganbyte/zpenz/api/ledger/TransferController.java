@@ -4,6 +4,7 @@ import io.github.morganbyte.zpenz.api.ledger.Responses.TransferResponse;
 import io.github.morganbyte.zpenz.model.ledger.AccountId;
 import io.github.morganbyte.zpenz.model.ledger.IdempotencyKey;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntry;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.Transfer;
 import io.github.morganbyte.zpenz.model.money.Money;
 import io.github.morganbyte.zpenz.usecase.ledger.Idempotent;
@@ -77,8 +78,8 @@ public class TransferController {
     public ResponseEntity<TransferResponse> transfer(
             @Parameter(description = ApiV1.KEY_DESCRIPTION, required = true)
             @RequestHeader(ApiV1.IDEMPOTENCY_KEY) @Pattern(regexp = ApiV1.KEY_PATTERN, message = ApiV1.KEY_MESSAGE) String key,
-            @Valid @RequestBody TransferRequest request) {
-        Idempotent<JournalEntry> result = transfers.transfer(new IdempotencyKey(key), request.toTransfer());
+            @Valid @RequestBody TransferRequest request, OwnerId owner) {
+        Idempotent<JournalEntry> result = transfers.transfer(owner, new IdempotencyKey(key), request.toTransfer());
         return ResponseEntity.created(URI.create(ApiV1.BASE + "/journal-entries/" + result.value().id().value()))
                 .header(ApiV1.REPLAYED, String.valueOf(result.replayed()))
                 .body(TransferResponse.of(result.value()));

@@ -6,6 +6,24 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Agregado
+
+- ADR-0010 (aceptado): usuarios con JWT, donde cada persona solo ve y mueve lo suyo.
+- Registro, inicio de sesión, renovación y cierre de sesión en `/api/v1/auth`.
+- Cada cuenta y cada asiento tienen dueño. Lo ajeno responde 404, y PostgreSQL también impide mezclar dueños.
+- Migración V4: usuarios, sesiones y dueños. Los datos anteriores quedan en un usuario bloqueado.
+- Máximo de intentos de registro y de inicio de sesión (429, `too-many-attempts`).
+
+### Cambiado
+
+- **Incompatible:** `API_TOKEN` desaparece. La API exige un JWT y la aplicación necesita `JWT_SECRET` para arrancar.
+- Las claves de idempotencia son de cada persona y vencen a los 30 días.
+
+### Seguridad
+
+- Las contraseñas se guardan con bcrypt y los refresh tokens con SHA-256.
+- Usar dos veces un refresh token cierra su sesión.
+
 ## [0.5.0] - 2026-11-28
 
 Cierra la Fase 4: la API REST v1 está documentada con OpenAPI, con Swagger UI público y el contrato guardado en el repositorio. Verificado en producción.

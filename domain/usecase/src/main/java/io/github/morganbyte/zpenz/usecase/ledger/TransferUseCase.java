@@ -9,6 +9,7 @@ import io.github.morganbyte.zpenz.model.ledger.IdempotentOperation;
 import io.github.morganbyte.zpenz.model.ledger.InsufficientFundsException;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntry;
 import io.github.morganbyte.zpenz.model.ledger.JournalEntryId;
+import io.github.morganbyte.zpenz.model.ledger.OwnerId;
 import io.github.morganbyte.zpenz.model.ledger.Transfer;
 import io.github.morganbyte.zpenz.model.ledger.gateways.AccountRepository;
 import io.github.morganbyte.zpenz.model.ledger.gateways.IdempotencyKeyRepository;
@@ -40,31 +41,31 @@ public class TransferUseCase {
      * @throws InsufficientFundsException si el origen es un activo y quedaría en negativo
      * @throws IdempotencyKeyReusedException si la clave ya se usó para otra petición
      */
-    public Idempotent<JournalEntry> transfer(IdempotencyKey key, Transfer transfer) {
+    public Idempotent<JournalEntry> transfer(OwnerId owner, IdempotencyKey key, Transfer transfer) {
         Objects.requireNonNull(transfer, "La transferencia es obligatoria");
         JournalEntryId entryId = JournalEntryId.random();
         // La clave se reclama primero: una repetición simultánea espera ahí a que esta termine.
-        return idempotent.run(key, IdempotentOperation.TRANSFER, entryId.value(),
-                () -> record(transfer, entryId),
-                id -> entries.findById(new JournalEntryId(id)).orElseThrow(() -> IdempotentRunner.dangling(key, id)),
+        return idempotent.run(owner, key, IdempotentOperation.TRANSFER, entryId.value(),
+                () -> record(owner, transfer, entryId),
+                id -> entries.findById(owner, new JournalEntryId(id)).orElseThrow(() -> IdempotentRunner.dangling(key, id)),
                 transfer::matches);
     }
 
-    private JournalEntry record(Transfer transfer, JournalEntryId entryId) {
+    private JournalEntry record(OwnerId owner, Transfer transfer, JournalEntryId entryId) {
         // Otra transferencia desde la misma cuenta espera aquí hasta que esta termine.
-        Account source = accounts.lockById(transfer.from())
+        Account source = accounts.lockById(owner, transfer.from())
                 .orElseThrow(() -> new AccountNotFoundException(transfer.from()));
-        if (accounts.findById(transfer.to()).isEmpty()) {
+        if (accounts.findById(owner, transfer.to()).isEmpty()) {
             throw new AccountNotFoundException(transfer.to());
         }
         if (source.type() == AccountType.ASSET) {
-            Money balance = source.balance(entries.totalsFor(source.id()));
+            Money balance = source.balance(entries.totalsFor(owner, source.id()));
             if (balance.minus(transfer.amount()).isNegative()) {
                 throw new InsufficientFundsException(source.id(), balance, transfer.amount());
             }
         }
         JournalEntry entry = transfer.toEntry(entryId);
-        entries.add(entry);
+        entries.add(owner, entry);
         return entry;
     }
 }
