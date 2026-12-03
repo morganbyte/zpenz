@@ -30,3 +30,10 @@ services:
       # RabbitMQ en CloudAMQP (ADR-0011).
       - key: RABBITMQ_URL
         sync: false
+      # Métricas en Grafana Cloud (ADR-0013).
+      - key: GRAFANA_OTLP_URL
+        sync: false
+      - key: GRAFANA_INSTANCE_ID
+        sync: false
+      - key: GRAFANA_TOKEN
+        sync: false

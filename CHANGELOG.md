@@ -6,6 +6,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Agregado
+
+- ADR-0013 (aceptado): métricas enviadas por OTLP a Grafana Cloud.
+- La aplicación envía cada minuto un grupo elegido de métricas, sin datos personales. Sin credenciales no envía nada.
+- Panel de Grafana en `docs/grafana/zpenz.json`.
+
 ## [0.8.0] - 2026-12-03
 
 Cierra la Fase 7: el CI exige cobertura mínima y la regla de calidad de SonarQube Cloud. Verificado en `main` y en producción.

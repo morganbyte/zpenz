@@ -1,5 +1,6 @@
 dependencies {
     implementation project(':model')
+    implementation 'io.micrometer:micrometer-core'
     implementation project(':usecase')
     // RabbitMQ con AMQP 0-9-1, compatible también con LavinMQ (ADR-0011).
     implementation 'org.springframework.boot:spring-boot-starter-rabbitmq'
