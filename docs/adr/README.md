@@ -23,3 +23,4 @@ Reglas:
 | [0011](0011-eventos-outbox-rabbitmq.md) | Eventos con outbox en PostgreSQL y RabbitMQ en CloudAMQP | Aceptado |
 | [0012](0012-calidad-sonarcloud-cobertura.md) | Calidad con SonarQube Cloud y cobertura mínima en el CI | Aceptado |
 | [0013](0013-metricas-otlp-grafana-cloud.md) | Métricas enviadas por OTLP a Grafana Cloud | Aceptado |
+| [0014](0014-frontend-react-render.md) | Página web con React y TypeScript en Render | Aceptado |

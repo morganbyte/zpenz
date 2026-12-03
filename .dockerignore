@@ -6,4 +6,5 @@
 **/build/
 build-cache/
 docs/
+frontend/
 *.md

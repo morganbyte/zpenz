@@ -17,7 +17,8 @@ public class CorsConfig {
     @Bean
     public FilterRegistrationBean<CorsFilter> corsFilter(@Value("${cors.allowed-origins}") List<String> origins) {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowCredentials(true);
+        // La página manda el token en una cabecera, no en cookies (ADR-0014).
+        config.setAllowCredentials(false);
         config.setAllowedOrigins(origins);
         // La API v1 solo usa GET y POST; OPTIONS es la consulta previa del navegador (ADR-0009).
         config.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));

@@ -52,6 +52,31 @@ jobs:
             **/build/test-results/
           retention-days: 14
 
+  frontend:
+    name: Probar la página web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      # Falla si los tipos no corresponden a docs/api/openapi.yaml (ADR-0014).
+      - run: npm run types:check
+
+      - run: npm test
+
+      - run: npm run build
+
   docker:
     name: Construir imagen y verificar healthcheck
     runs-on: ubuntu-latest

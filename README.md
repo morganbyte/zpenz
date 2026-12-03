@@ -30,7 +30,7 @@ No es otra app de gastos. Aquí no existe un campo `saldo` que se edita: el sald
 | Contenedores | Docker + Docker Compose |
 | Despliegue | Render (plan gratuito) durante las fases 0 a 9; AWS en plan Free para la demostración final ([ADR-0005](docs/adr/0005-despliegue-gratuito-aws-al-final.md)) |
 | Observabilidad | Actuator + Micrometer + Grafana Cloud |
-| Frontend | TypeScript |
+| Frontend | React + TypeScript + Vite ([ADR-0014](docs/adr/0014-frontend-react-render.md)) |
 
 ## Estructura del proyecto
 
@@ -45,6 +45,7 @@ infrastructure/
 applications/
   app-service/        Ensambla los módulos y arranca la app (único main).
 deployment/           Dockerfile.
+frontend/             Página web (React + TypeScript).
 docs/adr/             Registro de decisiones de arquitectura.
 ```
 
@@ -75,6 +76,19 @@ curl localhost:8080/actuator/health    # {"status":"UP", ...}
 
 No hace falta instalar PostgreSQL ni RabbitMQ. Los datos se pierden al detener la aplicación. Para usar la API, regístrese e inicie sesión (ver abajo).
 
+### Página web
+
+Necesita Node 22.12 o superior. Con la API corriendo, en otra terminal:
+
+```bash
+cd frontend
+npm ci
+npm run dev    # http://localhost:5173
+npm test
+```
+
+Si cambia el contrato de la API, `npm run types` actualiza los tipos de la página.
+
 ## Cómo correr con Docker
 
 La aplicación necesita PostgreSQL ([ADR-0007](docs/adr/0007-persistencia-jdbcclient-flyway.md)). Flyway crea las tablas al arrancar.
@@ -98,6 +112,7 @@ La imagen compila el proyecto por dentro, así que no hace falta correr `./gradl
 | `JWT_SECRET` | Secreto que firma los tokens, de al menos 32 bytes ([ADR-0010](docs/adr/0010-usuarios-jwt-y-propiedad.md)). Sin él la aplicación no arranca. |
 | `RABBITMQ_URL` | Dirección de RabbitMQ, `amqps://...` ([ADR-0011](docs/adr/0011-eventos-outbox-rabbitmq.md)). Sin ella los eventos esperan en la base. |
 | `GRAFANA_OTLP_URL`, `GRAFANA_INSTANCE_ID`, `GRAFANA_TOKEN` | Envío de métricas a Grafana Cloud ([ADR-0013](docs/adr/0013-metricas-otlp-grafana-cloud.md)). Si falta alguno, no se envían. |
+| `CORS_ALLOWED_ORIGINS` | Dirección exacta de la página web ([ADR-0014](docs/adr/0014-frontend-react-render.md)). Por defecto, `http://localhost:5173`. |
 | `PORT` | Puerto HTTP (por defecto 8080). |
 | `RENDER_GIT_COMMIT` | Commit que muestra `/actuator/info`. Render la define sola. |
 

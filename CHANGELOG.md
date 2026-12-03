@@ -6,6 +6,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Agregado
+
+- ADR-0014 (aceptado): página web con React y TypeScript en Render.
+- Página web: crear usuario, entrar, cuentas y saldos, movimientos, transferir, deshacer y actividad.
+
+### Cambiado
+
+- La API solo acepta, desde un navegador, la dirección indicada en `CORS_ALLOWED_ORIGINS`, y sin cookies.
+
 ## [0.9.0] - 2026-12-03
 
 Cierra la Fase 8: un panel de Grafana muestra métricas reales de la aplicación. Verificado en producción con Grafana Cloud.
