@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "RENDER_GIT_COMMIT=abc1234")
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, RabbitTestConfiguration.class})
 class HealthEndpointTest {
 
     @LocalServerPort

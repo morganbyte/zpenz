@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <pre>UPDATE_OPENAPI=true ./gradlew :app-service:test --tests '*OpenApiContractTest' --rerun</pre>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, RabbitTestConfiguration.class})
 class OpenApiContractTest {
 
     /** Las pruebas de Gradle corren desde la carpeta del módulo. */

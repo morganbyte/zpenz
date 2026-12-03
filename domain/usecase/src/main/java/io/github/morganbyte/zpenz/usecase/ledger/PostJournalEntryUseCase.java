@@ -1,5 +1,8 @@
 package io.github.morganbyte.zpenz.usecase.ledger;
 
+import io.github.morganbyte.zpenz.model.event.EventType;
+import io.github.morganbyte.zpenz.model.event.LedgerEvent;
+import io.github.morganbyte.zpenz.model.event.gateways.EventOutbox;
 import io.github.morganbyte.zpenz.model.ledger.AccountId;
 import io.github.morganbyte.zpenz.model.ledger.AccountNotFoundException;
 import io.github.morganbyte.zpenz.model.ledger.EntryLine;
@@ -25,13 +28,17 @@ public class PostJournalEntryUseCase {
 
     private final AccountRepository accounts;
     private final JournalEntryRepository entries;
+    private final Transactions transactions;
     private final IdempotentRunner idempotent;
+    private final EventOutbox outbox;
 
     public PostJournalEntryUseCase(AccountRepository accounts, JournalEntryRepository entries,
-                                   IdempotencyKeyRepository keys, Transactions transactions) {
+                                   IdempotencyKeyRepository keys, Transactions transactions, EventOutbox outbox) {
         this.accounts = Objects.requireNonNull(accounts);
         this.entries = Objects.requireNonNull(entries);
+        this.transactions = Objects.requireNonNull(transactions);
         this.idempotent = new IdempotentRunner(keys, transactions);
+        this.outbox = Objects.requireNonNull(outbox);
     }
 
     /**
@@ -40,8 +47,7 @@ public class PostJournalEntryUseCase {
      */
     public JournalEntry post(OwnerId owner, LocalDate date, String description, List<EntryLine> lines) {
         JournalEntry entry = JournalEntry.post(JournalEntryId.random(), date, description, lines);
-        record(owner, entry);
-        return entry;
+        return transactions.inTransaction(() -> record(owner, entry));
     }
 
     /**
@@ -55,19 +61,18 @@ public class PostJournalEntryUseCase {
     public Idempotent<JournalEntry> post(OwnerId owner, IdempotencyKey key, LocalDate date, String description, List<EntryLine> lines) {
         JournalEntry entry = JournalEntry.post(JournalEntryId.random(), date, description, lines);
         return idempotent.run(owner, key, IdempotentOperation.JOURNAL_ENTRY, entry.id().value(),
-                () -> {
-                    record(owner, entry);
-                    return entry;
-                },
+                () -> record(owner, entry),
                 id -> entries.findById(owner, new JournalEntryId(id)).orElseThrow(() -> IdempotentRunner.dangling(key, id)),
                 entry::sameContentAs);
     }
 
-    private void record(OwnerId owner, JournalEntry entry) {
+    private JournalEntry record(OwnerId owner, JournalEntry entry) {
         Set<AccountId> referenced = entry.lines().stream().map(EntryLine::accountId).collect(Collectors.toSet());
         accounts.findMissing(owner, referenced).stream().findFirst().ifPresent(missing -> {
             throw new AccountNotFoundException(missing);
         });
         entries.add(owner, entry);
+        outbox.add(LedgerEvent.now(EventType.ENTRY_POSTED, owner, entry.id().value()));
+        return entry;
     }
 }

@@ -6,6 +6,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Agregado
+
+- ADR-0011 (aceptado): eventos con outbox en PostgreSQL y RabbitMQ en CloudAMQP.
+- Cada cuenta creada, asiento registrado y reverso deja un evento, guardado junto con el libro. Los eventos no llevan montos, nombres ni correos.
+- `GET /api/v1/activity`: la actividad de cada persona en los últimos 30 días.
+- Migración V5: eventos por enviar y actividad.
+- Si RabbitMQ falla, el libro sigue funcionando y los eventos esperan en la base.
+
 ## [0.6.0] - 2026-12-03
 
 Cierra la Fase 5: cualquier persona puede registrarse, iniciar sesión y manejar su propio libro. Registro, inicio de sesión y creación de una cuenta verificados en producción.

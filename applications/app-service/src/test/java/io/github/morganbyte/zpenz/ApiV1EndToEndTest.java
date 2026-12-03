@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * pruebas de concurrencia lanzan las peticiones a la vez desde varios hilos.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, RabbitTestConfiguration.class})
 class ApiV1EndToEndTest {
 
     private static final Pattern ID = Pattern.compile("\"id\":\"([0-9a-f-]{36})\"");

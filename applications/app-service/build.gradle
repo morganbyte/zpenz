@@ -1,5 +1,7 @@
 dependencies {
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:testcontainers-postgresql'
+    testImplementation 'org.testcontainers:testcontainers-rabbitmq'
+    testImplementation 'org.springframework.boot:spring-boot-starter-rabbitmq'
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
 }

@@ -1,5 +1,7 @@
 package io.github.morganbyte.zpenz.usecase.ledger;
 
+import io.github.morganbyte.zpenz.model.event.LedgerEvent;
+import io.github.morganbyte.zpenz.model.event.gateways.EventOutbox;
 import io.github.morganbyte.zpenz.model.ledger.Account;
 import io.github.morganbyte.zpenz.model.ledger.AccountId;
 import io.github.morganbyte.zpenz.model.ledger.EntryAlreadyReversedException;
@@ -34,13 +36,14 @@ import java.util.stream.Collectors;
  * Implementación en memoria de los puertos, solo para probar los casos de uso en un hilo. Una
  * transacción que lanza una excepción deshace lo que agregó, como en la base.
  */
-class InMemoryLedger implements AccountRepository, JournalEntryRepository, IdempotencyKeyRepository, Transactions {
+class InMemoryLedger implements AccountRepository, JournalEntryRepository, IdempotencyKeyRepository, Transactions, EventOutbox {
 
     final Map<AccountId, Account> accounts = new LinkedHashMap<>();
     final Map<JournalEntryId, JournalEntry> entries = new LinkedHashMap<>();
     final Map<AccountId, OwnerId> accountOwners = new LinkedHashMap<>();
     final Map<JournalEntryId, OwnerId> entryOwners = new LinkedHashMap<>();
     final Map<OwnedKey, Claim> keys = new LinkedHashMap<>();
+    final List<LedgerEvent> events = new ArrayList<>();
     int transactionsStarted;
 
     record OwnedKey(OwnerId owner, IdempotencyKey key) {
@@ -52,6 +55,7 @@ class InMemoryLedger implements AccountRepository, JournalEntryRepository, Idemp
         Map<AccountId, Account> accountsBefore = new LinkedHashMap<>(accounts);
         Map<JournalEntryId, JournalEntry> entriesBefore = new LinkedHashMap<>(entries);
         Map<OwnedKey, Claim> keysBefore = new LinkedHashMap<>(keys);
+        List<LedgerEvent> eventsBefore = List.copyOf(events);
         try {
             return work.get();
         } catch (RuntimeException e) {
@@ -61,8 +65,15 @@ class InMemoryLedger implements AccountRepository, JournalEntryRepository, Idemp
             entries.putAll(entriesBefore);
             keys.clear();
             keys.putAll(keysBefore);
+            events.clear();
+            events.addAll(eventsBefore);
             throw e;
         }
+    }
+
+    @Override
+    public void add(LedgerEvent event) {
+        events.add(event);
     }
 
     @Override

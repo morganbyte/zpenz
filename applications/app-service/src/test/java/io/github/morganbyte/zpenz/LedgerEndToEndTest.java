@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Flyway aplicadas al arrancar.
  */
 @SpringBootTest
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, RabbitTestConfiguration.class})
 class LedgerEndToEndTest {
 
     private static final LocalDate DATE = LocalDate.of(2026, 11, 28);

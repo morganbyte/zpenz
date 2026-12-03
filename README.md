@@ -68,11 +68,11 @@ El reporte de cobertura de JaCoCo queda en `build/reports/`. Las pruebas de pers
 ## Cómo correr en local
 
 ```bash
-./gradlew :app-service:bootTestRun     # levanta PostgreSQL con Testcontainers y la aplicación
+./gradlew :app-service:bootTestRun     # levanta PostgreSQL, RabbitMQ y la aplicación
 curl localhost:8080/actuator/health    # {"status":"UP", ...}
 ```
 
-No hace falta instalar PostgreSQL. Los datos se pierden al detener la aplicación. Para usar la API, regístrese e inicie sesión (ver abajo).
+No hace falta instalar PostgreSQL ni RabbitMQ. Los datos se pierden al detener la aplicación. Para usar la API, regístrese e inicie sesión (ver abajo).
 
 ## Cómo correr con Docker
 
@@ -95,6 +95,7 @@ La imagen compila el proyecto por dentro, así que no hace falta correr `./gradl
 | `DB_URL` | URL JDBC de PostgreSQL. Debe empezar por `jdbc:postgresql://`. |
 | `DB_USERNAME`, `DB_PASSWORD` | Credenciales de la base. |
 | `JWT_SECRET` | Secreto que firma los tokens, de al menos 32 bytes ([ADR-0010](docs/adr/0010-usuarios-jwt-y-propiedad.md)). Sin él la aplicación no arranca. |
+| `RABBITMQ_URL` | Dirección de RabbitMQ, `amqps://...` ([ADR-0011](docs/adr/0011-eventos-outbox-rabbitmq.md)). Sin ella los eventos esperan en la base. |
 | `PORT` | Puerto HTTP (por defecto 8080). |
 | `RENDER_GIT_COMMIT` | Commit que muestra `/actuator/info`. Render la define sola. |
 
@@ -129,6 +130,7 @@ curl -s -H "$AUTH" -H 'Content-Type: application/json' -H "Idempotency-Key: $(uu
 
 curl -s -H "$AUTH" $API/accounts                          # cuentas con su saldo
 curl -s -H "$AUTH" "$API/accounts/<id>/entries?limit=20"  # asientos, del más reciente al más antiguo
+curl -s -H "$AUTH" $API/activity                          # actividad de los últimos 30 días
 ```
 
 Si un cambio de código altera la API, `OpenApiContractTest` falla hasta que se regenere el contrato:
@@ -145,6 +147,7 @@ La aplicación corre en el plan gratuito de Render ([ADR-0005](docs/adr/0005-des
 - El servicio gratuito se duerme tras 15 minutos sin tráfico. La primera petición después de una pausa puede tardar entre 2 y 3 minutos.
 - `JWT_SECRET` también se configura en el panel de Render, **antes** de desplegar. Genéralo con `openssl rand -hex 32` y guárdalo en tu gestor de contraseñas.
 - La base es PostgreSQL 17 en el plan gratuito de Neon. `DB_URL`, `DB_USERNAME` y `DB_PASSWORD` se configuran en el panel de Render, nunca en el repositorio. `DB_URL` usa el endpoint **directo** de Neon (sin `-pooler` en el host) con `?sslmode=require`.
+- RabbitMQ está en el plan gratuito de CloudAMQP. `RABBITMQ_URL` se configura en el panel de Render. Nunca registres una tarjeta allí.
 - `/actuator/health` incluye la base: si Neon no responde, el servicio aparece caído.
 - `/actuator/info` muestra el commit desplegado, para verificar cada despliegue.
 

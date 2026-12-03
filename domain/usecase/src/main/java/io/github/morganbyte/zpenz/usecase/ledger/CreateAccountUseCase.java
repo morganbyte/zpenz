@@ -1,5 +1,8 @@
 package io.github.morganbyte.zpenz.usecase.ledger;
 
+import io.github.morganbyte.zpenz.model.event.EventType;
+import io.github.morganbyte.zpenz.model.event.LedgerEvent;
+import io.github.morganbyte.zpenz.model.event.gateways.EventOutbox;
 import io.github.morganbyte.zpenz.model.ledger.Account;
 import io.github.morganbyte.zpenz.model.ledger.AccountId;
 import io.github.morganbyte.zpenz.model.ledger.AccountType;
@@ -17,17 +20,20 @@ import java.util.Objects;
 public class CreateAccountUseCase {
 
     private final AccountRepository accounts;
+    private final Transactions transactions;
     private final IdempotentRunner idempotent;
+    private final EventOutbox outbox;
 
-    public CreateAccountUseCase(AccountRepository accounts, IdempotencyKeyRepository keys, Transactions transactions) {
+    public CreateAccountUseCase(AccountRepository accounts, IdempotencyKeyRepository keys, Transactions transactions, EventOutbox outbox) {
         this.accounts = Objects.requireNonNull(accounts);
+        this.transactions = Objects.requireNonNull(transactions);
         this.idempotent = new IdempotentRunner(keys, transactions);
+        this.outbox = Objects.requireNonNull(outbox);
     }
 
     public Account create(OwnerId owner, String name, AccountType type) {
         Account account = new Account(AccountId.random(), name, type);
-        accounts.add(owner, account);
-        return account;
+        return transactions.inTransaction(() -> record(owner, account));
     }
 
     /**
@@ -38,11 +44,14 @@ public class CreateAccountUseCase {
     public Idempotent<Account> create(OwnerId owner, IdempotencyKey key, String name, AccountType type) {
         Account account = new Account(AccountId.random(), name, type);
         return idempotent.run(owner, key, IdempotentOperation.ACCOUNT, account.id().value(),
-                () -> {
-                    accounts.add(owner, account);
-                    return account;
-                },
+                () -> record(owner, account),
                 id -> accounts.findById(owner, new AccountId(id)).orElseThrow(() -> IdempotentRunner.dangling(key, id)),
                 stored -> stored.name().equals(account.name()) && stored.type() == account.type());
+    }
+
+    private Account record(OwnerId owner, Account account) {
+        accounts.add(owner, account);
+        outbox.add(LedgerEvent.now(EventType.ACCOUNT_CREATED, owner, account.id().value()));
+        return account;
     }
 }

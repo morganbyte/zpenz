@@ -16,7 +16,28 @@ spring:
     password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: 5
+  # RabbitMQ en CloudAMQP (ADR-0011). Sin RABBITMQ_URL, o si no responde, la aplicación funciona
+  # y los eventos esperan en la base.
+  rabbitmq:
+    addresses: ${RABBITMQ_URL:amqp://localhost:5672}
+    connection-timeout: 5s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        prefetch: 10
+        retry:
+          enabled: true
+          initial-interval: 1s
+          multiplier: 3
+          max-retries: 3
 management:
+  # Si RabbitMQ falla, el libro sigue funcionando: no cuenta para la salud (ADR-0011).
+  health:
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:

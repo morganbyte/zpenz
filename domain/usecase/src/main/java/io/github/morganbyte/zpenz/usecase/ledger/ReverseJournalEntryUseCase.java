@@ -1,5 +1,8 @@
 package io.github.morganbyte.zpenz.usecase.ledger;
 
+import io.github.morganbyte.zpenz.model.event.EventType;
+import io.github.morganbyte.zpenz.model.event.LedgerEvent;
+import io.github.morganbyte.zpenz.model.event.gateways.EventOutbox;
 import io.github.morganbyte.zpenz.model.ledger.EntryAlreadyReversedException;
 import io.github.morganbyte.zpenz.model.ledger.EntryIsReversalException;
 import io.github.morganbyte.zpenz.model.ledger.IdempotencyKey;
@@ -20,12 +23,16 @@ import java.util.Objects;
 public class ReverseJournalEntryUseCase {
 
     private final JournalEntryRepository entries;
+    private final Transactions transactions;
     private final IdempotentRunner idempotent;
+    private final EventOutbox outbox;
 
     public ReverseJournalEntryUseCase(JournalEntryRepository entries, IdempotencyKeyRepository keys,
-                                      Transactions transactions) {
+                                      Transactions transactions, EventOutbox outbox) {
         this.entries = Objects.requireNonNull(entries);
+        this.transactions = Objects.requireNonNull(transactions);
         this.idempotent = new IdempotentRunner(keys, transactions);
+        this.outbox = Objects.requireNonNull(outbox);
     }
 
     /**
@@ -34,7 +41,7 @@ public class ReverseJournalEntryUseCase {
      * @throws EntryIsReversalException si el asiento ya es un reverso
      */
     public JournalEntry reverse(OwnerId owner, JournalEntryId id, LocalDate date, String description) {
-        return record(owner, id, JournalEntryId.random(), date, description);
+        return transactions.inTransaction(() -> record(owner, id, JournalEntryId.random(), date, description));
     }
 
     /**
@@ -66,6 +73,7 @@ public class ReverseJournalEntryUseCase {
         JournalEntry reversal = original.reverse(reversalId, date, description);
         // Si otro reverso entra entre la consulta y este registro, la base lo rechaza (ADR-0007).
         entries.add(owner, reversal);
+        outbox.add(LedgerEvent.now(EventType.ENTRY_REVERSED, owner, reversal.id().value()));
         return reversal;
     }
 }

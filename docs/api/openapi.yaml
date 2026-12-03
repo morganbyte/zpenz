@@ -22,6 +22,9 @@ tags:
   name: Cuentas
 - description: Mover dinero entre cuentas (ADR-0008).
   name: Transferencias
+- description: Lo que pasó en el libro en los últimos 30 días. Puede tardar en aparecer
+    (ADR-0011).
+  name: Actividad
 - description: "Asientos de doble partida. No se editan ni se borran: un error se\
     \ corrige con un reverso."
   name: Asientos
@@ -173,6 +176,37 @@ paths:
       summary: Ver los asientos de una cuenta
       tags:
       - Cuentas
+  /api/v1/activity:
+    get:
+      description: Lo más reciente primero.
+      operationId: listActivity
+      parameters:
+      - description: "Cuántos, de 1 a 200."
+        in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+          maximum: 200
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityList"
+          description: La actividad.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: '`validation-failed`.'
+      summary: Ver la actividad reciente
+      tags:
+      - Actividad
   /api/v1/auth/login:
     post:
       operationId: login
@@ -565,6 +599,32 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Account"
+    ActivityItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        occurredAt:
+          type: string
+          format: date-time
+        resourceId:
+          type: string
+          format: uuid
+          description: La cuenta o el asiento del que se trata.
+        type:
+          type: string
+          enum:
+          - ACCOUNT_CREATED
+          - ENTRY_POSTED
+          - ENTRY_REVERSED
+    ActivityList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityItem"
     CreateAccountRequest:
       type: object
       properties:

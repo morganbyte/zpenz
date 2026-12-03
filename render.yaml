@@ -27,3 +27,6 @@ services:
       # Secreto que firma los access tokens (ADR-0010). Sin él la aplicación no arranca.
       - key: JWT_SECRET
         sync: false
+      # RabbitMQ en CloudAMQP (ADR-0011).
+      - key: RABBITMQ_URL
+        sync: false

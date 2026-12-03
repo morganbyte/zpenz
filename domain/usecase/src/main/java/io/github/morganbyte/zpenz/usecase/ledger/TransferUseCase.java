@@ -1,5 +1,8 @@
 package io.github.morganbyte.zpenz.usecase.ledger;
 
+import io.github.morganbyte.zpenz.model.event.EventType;
+import io.github.morganbyte.zpenz.model.event.LedgerEvent;
+import io.github.morganbyte.zpenz.model.event.gateways.EventOutbox;
 import io.github.morganbyte.zpenz.model.ledger.Account;
 import io.github.morganbyte.zpenz.model.ledger.AccountNotFoundException;
 import io.github.morganbyte.zpenz.model.ledger.AccountType;
@@ -28,12 +31,14 @@ public class TransferUseCase {
     private final AccountRepository accounts;
     private final JournalEntryRepository entries;
     private final IdempotentRunner idempotent;
+    private final EventOutbox outbox;
 
     public TransferUseCase(AccountRepository accounts, JournalEntryRepository entries,
-                           IdempotencyKeyRepository keys, Transactions transactions) {
+                           IdempotencyKeyRepository keys, Transactions transactions, EventOutbox outbox) {
         this.accounts = Objects.requireNonNull(accounts);
         this.entries = Objects.requireNonNull(entries);
         this.idempotent = new IdempotentRunner(keys, transactions);
+        this.outbox = Objects.requireNonNull(outbox);
     }
 
     /**
@@ -66,6 +71,7 @@ public class TransferUseCase {
         }
         JournalEntry entry = transfer.toEntry(entryId);
         entries.add(owner, entry);
+        outbox.add(LedgerEvent.now(EventType.ENTRY_POSTED, owner, entry.id().value()));
         return entry;
     }
 }

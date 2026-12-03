@@ -29,10 +29,10 @@ class TransferUseCaseTest {
     private static final OwnerId OWNER = OwnerId.random();
 
     private final InMemoryLedger ledger = new InMemoryLedger();
-    private final CreateAccountUseCase createAccount = new CreateAccountUseCase(ledger, ledger, ledger);
-    private final PostJournalEntryUseCase postEntry = new PostJournalEntryUseCase(ledger, ledger, ledger, ledger);
+    private final CreateAccountUseCase createAccount = new CreateAccountUseCase(ledger, ledger, ledger, ledger);
+    private final PostJournalEntryUseCase postEntry = new PostJournalEntryUseCase(ledger, ledger, ledger, ledger, ledger);
     private final GetBalanceUseCase getBalance = new GetBalanceUseCase(ledger, ledger);
-    private final TransferUseCase transfers = new TransferUseCase(ledger, ledger, ledger, ledger);
+    private final TransferUseCase transfers = new TransferUseCase(ledger, ledger, ledger, ledger, ledger);
 
     private final Account savings = createAccount.create(OWNER, "Cuenta de ahorros", AccountType.ASSET);
     private final Account cash = createAccount.create(OWNER, "Efectivo", AccountType.ASSET);
@@ -56,6 +56,8 @@ class TransferUseCaseTest {
     void movesMoneyBetweenAccountsInOneTransaction() {
         deposit(savings, "100000");
 
+        int transactionsBefore = ledger.transactionsStarted;
+
         Idempotent<JournalEntry> result = transfers.transfer(OWNER, newKey(), transfer(savings, cash, "70000"));
 
         assertThat(result.replayed()).isFalse();
@@ -63,7 +65,7 @@ class TransferUseCaseTest {
                 debit(cash.id(), Money.of("70000")), credit(savings.id(), Money.of("70000")));
         assertThat(getBalance.balanceOf(OWNER, savings.id())).isEqualTo(Money.of("30000"));
         assertThat(getBalance.balanceOf(OWNER, cash.id())).isEqualTo(Money.of("70000"));
-        assertThat(ledger.transactionsStarted).isEqualTo(1);
+        assertThat(ledger.transactionsStarted).isEqualTo(transactionsBefore + 1);
     }
 
     @Test

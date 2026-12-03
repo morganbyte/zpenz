@@ -29,9 +29,9 @@ class LedgerUseCasesTest {
     private static final OwnerId OWNER = OwnerId.random();
 
     private final InMemoryLedger ledger = new InMemoryLedger();
-    private final CreateAccountUseCase createAccount = new CreateAccountUseCase(ledger, ledger, ledger);
-    private final PostJournalEntryUseCase postEntry = new PostJournalEntryUseCase(ledger, ledger, ledger, ledger);
-    private final ReverseJournalEntryUseCase reverseEntry = new ReverseJournalEntryUseCase(ledger, ledger, ledger);
+    private final CreateAccountUseCase createAccount = new CreateAccountUseCase(ledger, ledger, ledger, ledger);
+    private final PostJournalEntryUseCase postEntry = new PostJournalEntryUseCase(ledger, ledger, ledger, ledger, ledger);
+    private final ReverseJournalEntryUseCase reverseEntry = new ReverseJournalEntryUseCase(ledger, ledger, ledger, ledger);
     private final GetBalanceUseCase getBalance = new GetBalanceUseCase(ledger, ledger);
 
     private final Account savings = createAccount.create(OWNER, "Cuenta de ahorros", AccountType.ASSET);
