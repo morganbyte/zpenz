@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.9.0] - 2026-12-03
+
+Cierra la Fase 8: un panel de Grafana muestra métricas reales de la aplicación. Verificado en producción con Grafana Cloud.
+
 ### Agregado
 
 - ADR-0013 (aceptado): métricas enviadas por OTLP a Grafana Cloud.
