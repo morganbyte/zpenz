@@ -4,7 +4,7 @@ Plataforma de finanzas personales construida por dentro como un **core bancario*
 
 No es otra app de gastos. Aquí no existe un campo `saldo` que se edita: el saldo se **calcula a partir de asientos contables de doble partida**, nada se borra (se reversa) y dos operaciones simultáneas no se pisan.
 
-> **Estado:** Fase 7 terminada (v0.8.0): cobertura mínima y regla de calidad de SonarQube Cloud en el CI. API y Swagger UI en https://zpenz.onrender.com/swagger-ui.html. Siguiente: Fase 8, observabilidad.
+> **Estado:** Fase 8 terminada (v0.9.0): panel de Grafana con métricas de producción. API y Swagger UI en https://zpenz.onrender.com/swagger-ui.html. Siguiente: Fase 9, frontend en TypeScript.
 
 ## Principios
 
@@ -150,6 +150,7 @@ La aplicación corre en el plan gratuito de Render ([ADR-0005](docs/adr/0005-des
 - `JWT_SECRET` también se configura en el panel de Render, **antes** de desplegar. Genéralo con `openssl rand -hex 32` y guárdalo en tu gestor de contraseñas.
 - La base es PostgreSQL 17 en el plan gratuito de Neon. `DB_URL`, `DB_USERNAME` y `DB_PASSWORD` se configuran en el panel de Render, nunca en el repositorio. `DB_URL` usa el endpoint **directo** de Neon (sin `-pooler` en el host) con `?sslmode=require`.
 - RabbitMQ está en el plan gratuito de CloudAMQP. `RABBITMQ_URL` se configura en el panel de Render. Nunca registres una tarjeta allí.
+- Las métricas llegan a Grafana Cloud, plan gratuito. `GRAFANA_OTLP_URL`, `GRAFANA_INSTANCE_ID` y `GRAFANA_TOKEN` se configuran en el panel de Render. El token solo necesita `metrics:write`. El panel se importa desde [`docs/grafana/zpenz.json`](docs/grafana/zpenz.json). Nunca registres una tarjeta allí.
 - `/actuator/health` incluye la base: si Neon no responde, el servicio aparece caído.
 - `/actuator/info` muestra el commit desplegado, para verificar cada despliegue.
 
@@ -167,8 +168,8 @@ La aplicación corre en el plan gratuito de Render ([ADR-0005](docs/adr/0005-des
 | 5 | Registro e inicio de sesión con JWT | Cualquier persona puede crear cuenta | ✅ Hecho |
 | 6 | Eventos con outbox + RabbitMQ | Broker en la nube | ✅ Hecho |
 | 7 | SonarCloud y cobertura | Quality gate en verde | ✅ Hecho |
-| 8 | Observabilidad | Panel de Grafana con métricas reales | 🚧 Siguiente |
-| 9 | Frontend en TypeScript | Desplegado y conectado a la API | ⏳ |
+| 8 | Observabilidad | Panel de Grafana con métricas reales | ✅ Hecho |
+| 9 | Frontend en TypeScript | Desplegado y conectado a la API | 🚧 Siguiente |
 | 10 | Demostración en AWS (plan Free, sin costo) | La aplicación completa corre en AWS, se documenta y se desmonta | ⏳ |
 
 ## Decisiones de arquitectura
