@@ -6,6 +6,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Agregado
+
+- ADR-0012 (aceptado): calidad con SonarQube Cloud y cobertura mínima en el CI.
+- El CI exige 90 % de líneas y 80 % de ramas probadas en todo el proyecto.
+- El CI envía el código a SonarQube Cloud y falla si no cumple su regla de calidad.
+
 ## [0.7.0] - 2026-12-03
 
 Cierra la Fase 6: lo que pasa en el libro se anuncia por RabbitMQ y llega a la actividad de cada persona. Verificado en producción con CloudAMQP.

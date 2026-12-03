@@ -21,3 +21,4 @@ Reglas:
 | [0009](0009-api-rest-v1-openapi.md) | API REST `v1` documentada con springdoc desde el código, con el contrato guardado en el repositorio | Aceptado |
 | [0010](0010-usuarios-jwt-y-propiedad.md) | Usuarios con JWT, donde cada persona solo ve y mueve lo suyo | Aceptado |
 | [0011](0011-eventos-outbox-rabbitmq.md) | Eventos con outbox en PostgreSQL y RabbitMQ en CloudAMQP | Aceptado |
+| [0012](0012-calidad-sonarcloud-cobertura.md) | Calidad con SonarQube Cloud y cobertura mínima en el CI | Aceptado |
